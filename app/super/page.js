@@ -1,157 +1,74 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SectionCard, Stat, BarChart, formatINR } from "@/components/AdminUI";
+import { useApi } from "@/components/console/api";
+import { Lines } from "@/components/console/Chart";
+import { Card, Figure, Loaded, More, PageHead } from "@/components/console/kit";
+import { monthLabel } from "@/modules/platform/analytics/mrr";
+import { formatPaise } from "@/modules/shared/money";
 
-const PLAN_COLORS = { starter: "#9ca3af", growth: "#3A6B4D", enterprise: "#244635" };
+const rupees = (r) => formatPaise(Math.round(r * 100));
 
-export default function PlatformOverview() {
-  const [a, setA] = useState(null);
+const Todo = ({ items }) => (
+  <ul className="divide-y divide-line/60">
+    {items.map((t) => (
+      <li key={t.title}>
+        <Link href={t.href} className="flex items-center justify-between gap-4 px-5 py-4 transition-colors duration-150 hover:bg-canvas/70">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="block text-[15px] font-semibold">{t.title}</span>
+            {t.note && <span className="mt-0.5 block text-[13px] text-muted">{t.note}</span>}
+          </span>
+          <span aria-hidden className="shrink-0 text-xl leading-none text-brand">›</span>
+        </Link>
+      </li>
+    ))}
+  </ul>
+);
 
-  useEffect(() => {
-    fetch("/api/super/analytics").then((r) => (r.ok ? r.json() : null)).then(setA).catch(() => {});
-  }, []);
-
-  if (!a) return <div className="text-sm text-muted">Loading platform analytics…</div>;
-
-  const t = a.totals;
-  const planTotal = Object.values(a.mrrByPlan).reduce((s, n) => s + n, 0) || 1;
-  const planRows = Object.entries(a.mrrByPlan).sort((x, y) => y[1] - x[1]);
-  const growth = a.forecast.momGrowth;
-
+function Attention({ todo }) {
+  const more = todo.slice(3);
   return (
-    <div className="mx-auto max-w-6xl">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Platform analytics</h1>
-          <p className="text-sm text-muted">AI-assisted overview across all cafés on Shoku.</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/super/audit" className="rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-bold">Audit log</Link>
-          <Link href="/super/cafes" className="rounded-xl bg-brand px-4 py-2.5 text-[13px] font-bold text-white">Manage cafés →</Link>
-        </div>
-      </header>
+    <Card title="Needs attention" flush={todo.length > 0}>
+      {todo.length ? <div className="pt-2"><Todo items={todo.slice(0, 3)} /></div> : <p className="text-[15px] text-muted">Nothing needs you right now.</p>}
+      {more.length > 0 && <div className="border-t border-line/60 px-5 pt-1"><More label={`${more.length} more`}><div className="-mx-5"><Todo items={more} /></div></More></div>}
+    </Card>
+  );
+}
 
-      {/* KPI row */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="MRR" value={formatINR(t.mrr)} sub={`${formatINR(t.arr)} ARR`} icon="💳" />
-        <Stat label="Cafés" value={t.cafes} sub={`${t.active} active · ${t.trial} trial`} icon="🏪" />
-        <Stat label="Order revenue" value={formatINR(t.revenue)} sub={`${t.orders} orders`} icon="💰" />
-        <Stat label="Customers" value={a.customers} icon="👥" />
-      </div>
+function Income({ of }) {
+  return (
+    <section aria-label="Monthly income">
+      <p className="text-sm font-semibold text-muted">Monthly income</p>
+      <p className="serif mt-2 text-[52px] font-medium leading-none tracking-tight tabular-nums sm:text-[68px]">{formatPaise(of.paise)}</p>
+      <p className="mt-4 text-[15px] text-muted">{of.says}</p>
+    </section>
+  );
+}
 
-      {/* AI insights */}
-      <div className="mt-6">
-        <SectionCard
-          title="AI insights — what changed & why"
-          action={<span className="rounded-full bg-brand-tint px-2.5 py-1 text-[11px] font-bold text-brand-dark">{a.narrative.source === "ai" ? "AI" : "Auto"}</span>}
-        >
-          <div className="p-4">
-            <ul className="space-y-2.5">
-              {a.narrative.lines.map((l, i) => (
-                <li key={i} className="flex gap-2.5 text-[13.5px] leading-snug">
-                  <span className="mt-0.5 text-brand">✦</span>
-                  <span>{l}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </SectionCard>
-      </div>
-
-      {/* Charts */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <SectionCard
-          title="Revenue trend"
-          action={
-            <span className={`text-[12px] font-bold ${growth >= 0 ? "text-brand-dark" : "text-red-500"}`}>
-              {growth >= 0 ? "▲" : "▼"} {Math.abs(Math.round(growth * 100))}% MoM
-            </span>
-          }
-        >
-          <div className="p-4">
-            <BarChart data={a.months} valueKey="revenue" money />
-            <div className="mt-3 flex items-center justify-between rounded-xl bg-canvas px-4 py-3">
-              <span className="text-[12.5px] font-semibold text-muted">Forecast · next month</span>
-              <span className="text-[15px] font-extrabold text-brand-dark">{formatINR(a.forecast.nextMonth)}</span>
-            </div>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="New cafés / month">
-          <div className="p-4">
-            <BarChart data={a.months} valueKey="cafes" money={false} />
-            <div className="mt-3 flex items-center justify-between rounded-xl bg-canvas px-4 py-3">
-              <span className="text-[12.5px] font-semibold text-muted">Orders this period</span>
-              <span className="text-[15px] font-extrabold text-brand-dark">{a.months.reduce((s, m) => s + m.orders, 0)}</span>
-            </div>
-          </div>
-        </SectionCard>
-      </div>
-
-      {/* MRR by plan + at-risk */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <SectionCard title="MRR by plan">
-          <div className="p-4">
-            {planRows.length === 0 && <div className="text-sm text-muted">No paying cafés yet.</div>}
-            {planRows.map(([plan, val]) => (
-              <div key={plan} className="mb-3 last:mb-0">
-                <div className="mb-1 flex justify-between text-[13px]">
-                  <span className="font-semibold capitalize">{plan}</span>
-                  <span className="text-muted">{formatINR(val)} <span className="text-[11px]">({Math.round((val / planTotal) * 100)}%)</span></span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-canvas">
-                  <div className="h-full rounded-full" style={{ width: `${(val / planTotal) * 100}%`, background: PLAN_COLORS[plan] || "#3A6B4D" }} />
-                </div>
-              </div>
+export default function DashboardPage() {
+  const page = useApi("/api/super/stats", { every: 60_000 });
+  return (
+    <div>
+      <PageHead title="Dashboard" />
+      <Loaded of={page}>{({ income, figures, todo }) => (
+        <div className="space-y-6">
+          {income && <Income of={income} />}
+          <div className={`grid gap-4 sm:grid-cols-3 ${income ? "pt-2" : ""}`}>
+            {figures.map(({ href, ...f }) => (
+              <Link key={href} href={href} className="block rounded-[1.25rem] transition-shadow duration-150 hover:shadow-[0_0_0_1.5px_rgb(var(--brand)/.35)]"><Figure {...f} /></Link>
             ))}
           </div>
-        </SectionCard>
-
-        <SectionCard
-          title="At-risk cafés"
-          action={<span className="rounded-full bg-canvas px-2.5 py-1 text-[11px] font-bold text-muted">{a.atRisk.length}</span>}
-        >
-          <div className="p-4">
-            {a.atRisk.length === 0 && <div className="text-sm text-muted">No cafés flagged — retention looks healthy. 💚</div>}
-            {a.atRisk.map((c) => (
-              <div key={c.slug} className="flex items-center justify-between border-b border-line py-2.5 text-[13px] last:border-0">
-                <div>
-                  <div className="font-semibold">{c.name} <span className="text-muted">· {c.slug}</span></div>
-                  <div className="text-[12px] text-muted">{c.reason}</div>
-                </div>
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.severity === "high" ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-600"}`}>
-                  {c.severity === "high" ? "high" : "watch"}
-                </span>
-              </div>
-            ))}
+          <div className={income ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]" : ""}>
+            {income && (
+              <Card title="The last 12 months" action={<Link href="/super/analytics?months=12" className="text-[13px] font-semibold text-brand-dark hover:underline">More numbers</Link>}>
+                <Lines label="Monthly income, the last 12 months" labels={income.line.map((m) => monthLabel(m.month))} format={rupees}
+                  series={[{ name: "Monthly income", values: income.line.map((m) => (m.paise === null ? null : m.paise / 100)) }]} />
+              </Card>
+            )}
+            <Attention todo={todo} />
           </div>
-        </SectionCard>
-      </div>
-
-      {/* Top cafés */}
-      <div className="mt-6">
-        <SectionCard title="Top cafés by revenue">
-          <div className="p-4">
-            {a.topCafes.length === 0 && <div className="text-sm text-muted">No cafés yet.</div>}
-            {a.topCafes.map((c) => {
-              const max = Math.max(1, ...a.topCafes.map((x) => x.revenue));
-              return (
-                <div key={c.slug} className="mb-3 last:mb-0">
-                  <div className="mb-1 flex justify-between text-[13px]">
-                    <span className="font-semibold">{c.name} <span className="text-muted">· {c.plan}</span></span>
-                    <span className="text-muted">{formatINR(c.revenue)}</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-canvas">
-                    <div className="h-full rounded-full bg-brand" style={{ width: `${(c.revenue / max) * 100}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </SectionCard>
-      </div>
+        </div>
+      )}</Loaded>
     </div>
   );
 }

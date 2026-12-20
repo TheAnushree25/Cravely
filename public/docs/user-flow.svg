@@ -1,30 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 430" font-family="Inter, system-ui, sans-serif">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="#3A6B4D"/>
+      <path d="M0 0 L10 5 L0 10 z" fill="#761631"/>
     </marker>
     <marker id="arrc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="#C2643C"/>
+      <path d="M0 0 L10 5 L0 10 z" fill="#9A3350"/>
     </marker>
     <style>
-      .box{fill:#fff;stroke:#E4DDD0;stroke-width:1.5;rx:12}
-      .t{fill:#1B1813;font-size:12.5px;font-weight:600}
-      .s{fill:#6F6557;font-size:10.5px}
+      .box{fill:#fff;stroke:#E9E0D5;stroke-width:1.5;rx:12}
+      .t{fill:#4A0E1F;font-size:12.5px;font-weight:600}
+      .s{fill:#81575f;font-size:10.5px}
       .lane{font-size:11px;font-weight:700;letter-spacing:.14em}
-      .arr{stroke:#3A6B4D;stroke-width:2;marker-end:url(#arr)}
-      .arrc{stroke:#C2643C;stroke-width:2;marker-end:url(#arrc)}
+      .arr{stroke:#761631;stroke-width:2;marker-end:url(#arr)}
+      .arrc{stroke:#9A3350;stroke-width:2;marker-end:url(#arrc)}
     </style>
   </defs>
 
-  <rect x="0" y="0" width="1010" height="430" rx="20" fill="#F6F2EA"/>
-  <text x="32" y="46" font-family="Georgia, serif" font-size="24" fill="#1B1813">Shoku — Customer &amp; Owner Flows</text>
+  <rect x="0" y="0" width="1010" height="430" rx="20" fill="#FDFAEC"/>
+  <text x="32" y="46" font-family="Georgia, serif" font-size="24" fill="#4A0E1F">Shoku — Customer &amp; Owner Flows</text>
   <text x="33" y="66" class="s" font-size="12">食 · how a diner orders, and how a café owner runs the store</text>
 
   <!-- CUSTOMER LANE -->
-  <text x="32" y="104" class="lane" fill="#3A6B4D">CUSTOMER JOURNEY</text>
+  <text x="32" y="104" class="lane" fill="#761631">CUSTOMER JOURNEY</text>
   <g>
     <!-- accent bars -->
-    <g fill="#3A6B4D">
+    <g fill="#761631">
       <rect x="24" y="118" width="4" height="58" rx="2"/><rect x="164" y="118" width="4" height="58" rx="2"/>
       <rect x="304" y="118" width="4" height="58" rx="2"/><rect x="444" y="118" width="4" height="58" rx="2"/>
       <rect x="584" y="118" width="4" height="58" rx="2"/><rect x="724" y="118" width="4" height="58" rx="2"/>
@@ -58,9 +58,9 @@
   <text x="864" y="196" class="s" font-size="10">→ WhatsApp order updates</text>
 
   <!-- OWNER LANE -->
-  <text x="32" y="262" class="lane" fill="#C2643C">CAFÉ OWNER</text>
+  <text x="32" y="262" class="lane" fill="#9A3350">CAFÉ OWNER</text>
   <g>
-    <g fill="#C2643C">
+    <g fill="#9A3350">
       <rect x="24" y="276" width="4" height="58" rx="2"/><rect x="184" y="276" width="4" height="58" rx="2"/>
       <rect x="344" y="276" width="4" height="58" rx="2"/><rect x="504" y="276" width="4" height="58" rx="2"/>
       <rect x="664" y="276" width="4" height="58" rx="2"/><rect x="824" y="276" width="4" height="58" rx="2"/>

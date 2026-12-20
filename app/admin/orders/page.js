@@ -1,104 +1,82 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SectionCard, StatusBadge, formatINR } from "@/components/AdminUI";
+import CollectPayment from "@/components/admin/orders/CollectPayment";
+import OrderPanel from "@/components/admin/orders/OrderPanel";
+import Refunds from "@/components/admin/orders/Refunds";
+import { numberOf, placeOf, STATE } from "@/components/admin/orders/words";
+import { queryString, send, useAction, useApi } from "@/components/console/api";
+import { Button, Empty, LinkButton, Loaded, PageHead, Pill, Problem, Tabs, useNote } from "@/components/console/kit";
+import { useNow, useOutlet } from "@/components/console/outlet";
+import { useCan } from "@/components/console/Shell";
+import { formatINR } from "@/lib/menu";
+import { ago } from "@/modules/shared/time";
 
-const FILTERS = ["all", "preparing", "ready", "completed", "cancelled"];
-const NEXT = { preparing: "ready", ready: "completed" };
+const NEXT = { placed: { to: "preparing", label: "Start making" }, preparing: { to: "ready", label: "It's ready" }, ready: { to: "completed", label: "Handed over" } };
 
-export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState([]);
-  const [filter, setFilter] = useState("all");
-  const [loading, setLoading] = useState(true);
+function Order({ o, now, showOutlet, busy, onOpen, onCollect, onStep }) {
+  const paid = o.paymentStatus === "paid", next = NEXT[o.status];
+  return (
+    <li className="sheet fade-up flex flex-col p-5">
+      <button type="button" onClick={onOpen} className="group text-left">
+        <span className="flex items-start justify-between gap-3">
+          <span className="font-serif text-[26px] font-medium leading-none tracking-tight group-hover:underline">{numberOf(o)}</span>
+          <Pill tone={paid ? STATE[o.status].tone : "brand"}>{paid ? STATE[o.status].label : "To pay"}</Pill>
+        </span>
+        <span className="mt-2 block text-sm text-muted">{[placeOf(o), o.guest, showOutlet && o.branch?.name, ago(o.createdAt, now)].filter(Boolean).join(" · ")}</span>
+      </button>
+      <ul className="mt-4 flex-1 space-y-1 text-[15px]">
+        {o.items.slice(0, 4).map((i) => <li key={i.id} className="flex gap-2.5"><span className="w-5 font-bold tabular-nums text-brand">{i.qty}</span><span className="min-w-0 truncate">{i.name}</span></li>)}
+        {o.items.length > 4 && <li className="pl-[30px] text-sm text-muted">and {o.items.length - 4} more</li>}
+      </ul>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <span className="text-lg font-bold tabular-nums">{formatINR(o.total)}</span>
+        {paid ? <Button tone="plain" disabled={busy} onClick={() => onStep(next.to)}>{next.label}</Button> : <Button onClick={onCollect}>Take payment</Button>}
+      </div>
+    </li>
+  );
+}
 
-  function load() {
-    setLoading(true);
-    fetch(`/api/admin/orders?status=${filter}`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setOrders)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }
+export default function LiveOrders() {
+  const [branchId, picker] = useOutlet({ all: true });
+  const board = useApi(branchId === null ? null : `/api/admin/orders/board${queryString({ branchId })}`, { every: 5000 });
+  const [view, setView] = useState("all");
+  const [openId, setOpen] = useState(null);
+  const [collecting, setCollecting] = useState(null);
+  const { busy, error, run } = useAction();
+  const [note, say] = useNote();
+  const now = useNow();
+  useEffect(() => { const asked = new URLSearchParams(window.location.search).get("view"); if (["pay", "kitchen", "ready", "refunds"].includes(asked)) setView(asked); }, []);
+  const refunds = useCan("orders.refund"), till = useCan("till.run");
 
-  useEffect(() => { load(); }, [filter]);
-
-  async function setStatus(id, status) {
-    setOrders((arr) => arr.map((o) => (o.id === id ? { ...o, status } : o)));
-    await fetch(`/api/orders/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    }).catch(() => {});
-    if (filter !== "all") load();
-  }
+  const b = board.data || { awaitingPayment: [], placed: [], preparing: [], ready: [] };
+  const lists = { pay: b.awaitingPayment, kitchen: [...b.placed, ...b.preparing], ready: b.ready };
+  const shown = view === "all" ? [...lists.ready, ...lists.pay, ...lists.kitchen] : lists[view] || [];
+  const count = lists.pay.length + lists.kitchen.length + lists.ready.length;
+  const step = (o, to) => run(async () => { try { await send(`/api/orders/${o.id}`, { method: "PATCH", body: { status: to, version: o.version } }); } finally { await board.reload(); } });
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
-        <p className="text-sm text-muted">Track and advance every order.</p>
-      </header>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button key={f} onClick={() => setFilter(f)}
-            className={`rounded-full px-4 py-2 text-[13px] font-semibold capitalize ${
-              filter === f ? "bg-brand text-white" : "border border-line bg-white text-muted"
-            }`}>
-            {f}
-          </button>
-        ))}
+    <>
+      <PageHead title="Live orders" note={board.data ? (count ? `${count} open right now` : "Everything is served") : ""}>{picker}</PageHead>
+      <Tabs label="Orders" value={view} onChange={setView} items={[
+        { id: "all", label: "All", count }, { id: "pay", label: "To pay", count: lists.pay.length }, { id: "kitchen", label: "In the kitchen", count: lists.kitchen.length }, { id: "ready", label: "Ready", count: lists.ready.length },
+        ...(refunds ? [{ id: "refunds", label: "Refunds" }] : []),
+      ]} />
+      <div className="mt-6 space-y-4">
+        {error && <Problem error={error} />}
+        {view === "refunds" ? <Refunds branchId={branchId} onChange={say} /> : (
+          <Loaded of={board}>
+            {() => shown.length ? (
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {shown.map((o) => <Order key={o.id} o={o} now={now} showOutlet={!branchId && !!picker} busy={busy} onOpen={() => setOpen(o.id)} onCollect={() => setCollecting({ id: o.id, no: numberOf(o), total: o.total })} onStep={(to) => step(o, to)} />)}
+              </ul>
+            ) : <div className="sheet"><Empty title={view === "pay" ? "Nobody has to pay" : "No open orders"} action={till && <LinkButton href="/admin/pos" tone="plain">Go to the till</LinkButton>}>New orders from phones and the till show up here by themselves.</Empty></div>}
+          </Loaded>
+        )}
       </div>
-
-      <SectionCard>
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-5 py-3">Order</th>
-                <th className="px-5 py-3">Customer</th>
-                <th className="px-5 py-3">Items</th>
-                <th className="px-5 py-3">Type</th>
-                <th className="px-5 py-3">Total</th>
-                <th className="px-5 py-3">Placed</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && <tr><td colSpan={8} className="px-5 py-8 text-center text-muted">Loading…</td></tr>}
-              {!loading && orders.length === 0 && <tr><td colSpan={8} className="px-5 py-8 text-center text-muted">No orders here.</td></tr>}
-              {!loading && orders.map((o) => (
-                <tr key={o.id} className="border-b border-line align-top last:border-0">
-                  <td className="px-5 py-3 font-semibold">#{o.id.slice(-6).toUpperCase()}</td>
-                  <td className="px-5 py-3">
-                    <div className="font-medium">{o.customer}</div>
-                    <div className="text-[11px] text-muted">{o.email}</div>
-                  </td>
-                  <td className="px-5 py-3 text-muted">
-                    {o.items.map((i, k) => (
-                      <div key={k}>{i.qty}× {i.name}{i.milk ? ` · ${i.milk}` : ""}</div>
-                    ))}
-                  </td>
-                  <td className="px-5 py-3 capitalize text-muted">{o.fulfilment}{o.table ? ` · ${o.table}` : ""}</td>
-                  <td className="px-5 py-3 font-bold">{formatINR(o.total)}</td>
-                  <td className="px-5 py-3 text-muted">{new Date(o.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</td>
-                  <td className="px-5 py-3"><StatusBadge status={o.status} /></td>
-                  <td className="px-5 py-3">
-                    {NEXT[o.status] ? (
-                      <button onClick={() => setStatus(o.id, NEXT[o.status])} className="rounded-lg bg-brand-tint px-3 py-1.5 text-[12px] font-bold text-brand-dark">
-                        Mark {NEXT[o.status]}
-                      </button>
-                    ) : (
-                      <span className="text-[12px] text-muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SectionCard>
-    </div>
+      <OrderPanel id={openId} onClose={() => setOpen(null)} onChange={board.reload} />
+      <CollectPayment order={collecting} onClose={() => setCollecting(null)} onDone={(text) => { setCollecting(null); say(text); board.reload(); }} />
+      {note}
+    </>
   );
 }

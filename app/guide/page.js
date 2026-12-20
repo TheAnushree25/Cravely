@@ -1,34 +1,15 @@
-import fs from "fs";
-import path from "path";
-import { marked } from "marked";
-import { safeMarkdownHtml } from "@/lib/sanitize";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import GuideView from "./GuideView";
+import Documents, { platformOnly } from "./Documents";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Guide | Cravely", robots: { index: false } };
 
-function render(file) {
-  try {
-    const md = fs.readFileSync(path.join(process.cwd(), "content", file), "utf8");
-    return safeMarkdownHtml(marked.parse(md, { gfm: true }));
-  } catch {
-    return null;
-  }
-}
+const DOCS = [
+  { id: "using", title: "Using Cravely", about: "Every screen explained, for cafés, their teams and us.", file: "user-guide.md" },
+  { id: "demo", title: "Showing it to a café", about: "What to open, in which order, and what to say.", file: "demo-playbook.md" },
+  { id: "developers", title: "For developers", about: "How the system is built, run and changed.", file: "developer-guide.md" },
+];
 
-export const metadata = {
-  title: "Shoku — Guide",
-  description: "How to use Shoku: a guide for café owners, staff and developers.",
-};
-
-export default async function GuidePage() {
-  const session = await getServerSession(authOptions);
-  const staff = ["owner", "staff", "superadmin"].includes(session?.user?.role);
-
-  const userHtml = render("user-guide.md");
-  const devHtml = staff ? render("developer-guide.md") : null;
-  const demoHtml = staff ? render("demo-playbook.md") : null;
-
-  return <GuideView userHtml={userHtml} devHtml={devHtml} demoHtml={demoHtml} />;
+export default async function GuidePage({ searchParams }) {
+  await platformOnly();
+  return <Documents title="Guide" note="How everything works." home="/guide" picture="/img/shoku-flatlay.webp" docs={DOCS} open={(await searchParams).doc} />;
 }

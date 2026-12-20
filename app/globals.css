@@ -4,29 +4,34 @@
 
 :root {
   /* ----- White-label brand tokens (RGB channels) ----- */
-  /* Shoku — matcha + clay on warm paper */
-  --brand: 58 107 77;         /* #3A6B4D — matcha */
-  --brand-dark: 36 70 53;      /* #244635 */
-  --brand-tint: 234 241 234;   /* #EAF1EA */
+  /* Cravely palette — the logo's maroon and butter cream, on cream paper.
+     brand / brand-dark / brand-tint are the defaults; each café's own colours
+     replace them at runtime (components/Providers.js → applyTheme). */
+  --brand: 118 22 49;          /* #761631 — maroon, the logo's background */
+  --brand-dark: 74 14 31;      /* #4A0E1F — deep maroon */
+  --brand-tint: 245 224 230;   /* #F5E0E6 — blush wash; must equal tintOf(brand) in Providers.js */
 
-  --accent: 194 100 60;        /* #C2643C — clay / terracotta */
-  --accent-tint: 245 233 224;  /* #F5E9E0 */
+  /* Butter is the logo's cream: a fill with ink text on it, or text on maroon.
+     Never text on a light surface (it is 1.2:1 on white). */
+  --accent: 247 235 177;       /* #F7EBB1 — butter */
+  --accent-tint: 252 247 224;  /* #FCF7E0 */
 
-  --canvas: 246 242 234;       /* #F6F2EA — warm paper */
-  --ink: 27 24 19;             /* #1B1813 — sumi */
-  --muted: 111 101 87;         /* #6F6557 */
-  --line: 228 221 208;         /* #E4DDD0 */
+  --error: 180 35 24;          /* #B42318 — redder than the maroon brand, so it still reads as an error */
+  --error-tint: 246 231 217;   /* #F6E7D9 — error 9% on paper */
 
-  --font-sans: "Inter", system-ui, sans-serif;
+  --canvas: 253 250 236;       /* #FDFAEC — paper: butter at 25% on white */
+  --ink: 74 14 31;             /* #4A0E1F — deep maroon (14.6:1 on paper) */
+  --muted: 129 87 95;          /* #81575F — ink at 69% on paper (5:1+ on paper, white and the tints) */
+  --line: 233 224 213;         /* #E9E0D5 — ink 11% on paper */
+
 }
 
 * { -webkit-tap-highlight-color: transparent; }
 
 @layer base {
-  /* Editorial serif (Fraunces) for titles & section heads — matches the Shoku
-     homepage. Utilities like font-bold / tracking-tight still override these. */
-  h1, h2 { font-family: var(--font-serif); letter-spacing: -0.01em; }
-  ::selection { background: rgb(var(--accent) / 0.18); }
+  /* Fraunces for titles and section heads. Utilities like font-bold still override this. */
+  h1, h2 { font-family: var(--font-serif), var(--font-serif-more), Georgia, serif; letter-spacing: -0.01em; }
+  ::selection { background: rgb(var(--accent) / 0.75); }
   :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
 }
 
@@ -38,6 +43,15 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
+/* The consoles: quieter paper than the storefront, so white sheets and photos stand out. */
+.console { --canvas: 250 246 240; --line: 235 227 218; background: rgb(var(--canvas)); }
+.console :is(h1, h2) { font-weight: 500; letter-spacing: -.02em; }
+.sheet {
+  background: white;
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 1px rgb(var(--ink) / .055), 0 1px 2px rgb(var(--ink) / .035), 0 18px 40px -28px rgb(var(--ink) / .3);
+}
+
 /* Hide scrollbars on horizontal rails */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -46,16 +60,15 @@ body {
 .app-shell {
   max-width: 480px;
   margin: 0 auto;
-  background: #fffdfa;            /* a hair warmer than pure white, sits on the paper canvas */
+  background: #fefdf6;            /* a hair lighter than the paper canvas it sits on */
   min-height: 100vh;
   position: relative;
-  box-shadow: 0 0 0 1px rgb(var(--line)), 0 30px 90px rgba(36,28,18,.12);
+  box-shadow: 0 0 0 1px rgb(var(--line)), 0 30px 90px rgb(var(--ink) / .12);
 }
 
-/* Shoku editorial accents reusable across screens */
 .eyebrow-jp { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: rgb(var(--brand)); }
-.serif { font-family: var(--font-serif); letter-spacing: -.01em; }
-.kanji { font-family: var(--font-serif); color: rgb(var(--accent)); }
+.serif { font-family: var(--font-serif), var(--font-serif-more), Georgia, serif; letter-spacing: -.01em; }
+.kanji { font-family: var(--font-serif), var(--font-serif-more), Georgia, serif; color: rgb(var(--accent)); }
 
 .veg-dot {
   width: 14px; height: 14px; border: 1.5px solid #2e9e54; border-radius: 3px;
@@ -68,3 +81,35 @@ body {
   to { opacity: 1; transform: none; }
 }
 .fade-up { animation: fade-up .25s ease both; }
+
+/* Panels and boxes of the console, and the placeholder for things still loading. */
+@keyframes slide-in { from { opacity: 0; transform: translateX(28px); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes breathe { to { opacity: .45; } }
+dialog.slides[open] { animation: slide-in .24s cubic-bezier(.2, .8, .2, 1); }
+dialog.opens[open] { animation: pop-in .18s cubic-bezier(.2, .8, .2, 1); }
+dialog[open]::backdrop { animation: appear .18s ease; }
+.waiting { animation: appear .2s .25s ease both, breathe .9s .5s ease-in-out infinite alternate; }
+
+@keyframes steam { 50% { opacity: .35; transform: translateY(-2.5px); } }
+.steam > * { animation: steam 3.6s ease-in-out infinite; }
+.steam > :last-child { animation-delay: .7s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Keep text legible when a café uses a light accent. */
+.table-primary {
+  background: color-mix(in srgb, rgb(var(--brand)) 45%, rgb(var(--ink)));
+  color: white;
+}
+.table-primary:focus-visible { outline-offset: 4px; outline-color: rgb(var(--ink)); }
+.table-flow { padding-bottom: env(safe-area-inset-bottom); }
+.table-flow :is(input, textarea, select) { font-size: 1rem; min-width: 0; }
+@media (hover: hover) {
+  .table-primary:enabled:hover, a.table-primary:hover { background: rgb(var(--ink)); }
+}
+.table-flow :is(input, textarea)::placeholder { color: rgb(var(--muted)); }
+.table-flow :is(input, textarea) { scroll-margin-block: 6rem 11rem; }

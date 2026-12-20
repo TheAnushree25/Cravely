@@ -38,9 +38,10 @@ cd "$APP_DIR"
 
 # ---------- 2. env ----------
 if [ ! -f .env ]; then
+  : "${DATABASE_URL:?Set DATABASE_URL to a PostgreSQL address for the first deploy}"
   echo "✎ Creating .env (generating secrets)"
   cat > .env <<EOF
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="$DATABASE_URL"
 NEXTAUTH_URL="https://$DOMAIN"
 NEXTAUTH_SECRET="$(openssl rand -base64 32)"
 # Multi-tenant: subdomain → tenant. COOKIE_DOMAIN shares login across *.$DOMAIN (needs HTTPS).
@@ -51,17 +52,18 @@ COOKIE_DOMAIN=".$DOMAIN"
 EOF
 fi
 
+grep -q '^CRON_SECRET=' .env || echo "CRON_SECRET=\"$(openssl rand -hex 32)\"" >> .env
+grep -q '^KEY_ENCRYPTION_KEY=' .env || echo "KEY_ENCRYPTION_KEY=\"$(openssl rand -hex 32)\"" >> .env
+
 # ---------- 3. deps + db + build ----------
 npm ci
-if [ ! -f prisma/dev.db ]; then
+npx prisma migrate deploy
+if [ "$(node --env-file=.env -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.count().then(n=>{console.log(n);process.exit(0)})')" = "0" ]; then
   echo "⛁ Initialising + seeding database"
   SEED_PW="${SEED_ADMIN_PASSWORD:-$(openssl rand -base64 18)}"
   SEED_ADMIN_PASSWORD="$SEED_PW" SEED_PASSWORD="$SEED_PW" NODE_ENV=production npm run setup
   echo "🔑 Superadmin: super@shoku.app  ·  password: $SEED_PW"
   echo "   ⚠ Save this now — change it after first login."
-else
-  echo "⛁ Applying any schema changes (data preserved)"
-  npx prisma db push --skip-generate
 fi
 npm run build
 
@@ -74,6 +76,9 @@ else
   PORT="$PORT" pm2 start npm --name "$APP_NAME" -- start
 fi
 sudo env PATH="$PATH" pm2 startup systemd -u "$RUN_USER" --hp "$HOME" >/dev/null 2>&1 || true
+
+# The clock of the app: messages, unpaid orders, announcements, health checks.
+if pm2 describe "$APP_NAME-jobs" >/dev/null 2>&1; then pm2 restart "$APP_NAME-jobs" --update-env; else pm2 start node --name "$APP_NAME-jobs" -- --env-file=.env scripts/run-jobs.mjs; fi
 pm2 save
 
 if [ "$MANAGE_NGINX" = "1" ]; then
@@ -85,19 +90,19 @@ if [ ! -f "$NGINX_AVAIL" ]; then
 server {
     listen 80;
     listen [::]:80;
-    server_name $DOMAIN;
+    server_name $DOMAIN *.$DOMAIN;
     client_max_body_size 30m;
 
     location / {
         proxy_pass http://127.0.0.1:$PORT;
         proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection 'upgrade';
+        proxy_set_header Connection "";
+        proxy_read_timeout 1h;      # order pages stay connected
+        proxy_buffering off;        # and hear news at once
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_cache_bypass \$http_upgrade;
     }
 }
 EOF

@@ -2,43 +2,33 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Icon from "./console/Icon";
 import { useCart } from "./Providers";
 
-const TABS = [
-  { href: "/menu", label: "Menu", icon: "🏠" },
-  { href: "/ai", label: "Shoku AI", icon: "✨" },
-  { href: "/shop", label: "Shop", icon: "🛒" },
-  { href: "/cart", label: "Bag", icon: "🛍️" },
-  { href: "/account", label: "Account", icon: "👤" },
-];
+const under = (path, bases) => bases.some((b) => path === b || path.startsWith(`${b}/`));
 
 export default function BottomNav() {
-  const pathname = usePathname();
-  const { count } = useCart();
-
+  const path = usePathname();
+  const food = useCart().count;
+  const shop = useCart("shop").count;
+  const tabs = [
+    { label: "Menu", icon: "cup", href: "/menu", on: path === "/" || under(path, ["/menu", "/item", "/ai"]) },
+    { label: "Shop", icon: "store", href: "/shop", on: under(path, ["/shop"]) },
+    { label: "Bag", icon: "shop", href: !food && shop ? "/cart?bag=shop" : "/cart", on: under(path, ["/cart"]), count: food + shop },
+    { label: "Account", icon: "team", href: "/account", on: under(path, ["/account", "/rewards"]) },
+  ];
   return (
-    <nav className="sticky bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/90 backdrop-blur-md">
-      {TABS.map((t) => {
-        const active = t.href === "/" ? pathname === "/" : pathname.startsWith(t.href);
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold transition-colors ${
-              active ? "text-brand" : "text-muted"
-            }`}
-          >
-            {active && <span className="absolute inset-x-6 top-0 h-[2px] rounded-full bg-brand" />}
-            <span className={`text-lg leading-none transition-transform ${active ? "scale-110" : ""}`}>{t.icon}</span>
-            {t.label}
-            {t.href === "/cart" && count > 0 && (
-              <span className="absolute right-[22%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[9px] font-bold text-white">
-                {count}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+    <nav aria-label="Main" className="grid grid-cols-4 border-t border-line/60 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+      {tabs.map((t) => (
+        <Link key={t.label} href={t.href} aria-current={t.on ? "page" : undefined}
+          className={`flex min-h-[62px] flex-col items-center justify-center gap-1 text-[13px] font-semibold transition-colors duration-150 ${t.on ? "text-brand" : "text-muted hover:text-ink"}`}>
+          <span className="relative">
+            <Icon name={t.icon} size={24} />
+            {t.count > 0 && <span className="absolute -right-3 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-xs font-bold tabular-nums text-white">{t.count}</span>}
+          </span>
+          {t.label}
+        </Link>
+      ))}
     </nav>
   );
 }

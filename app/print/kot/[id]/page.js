@@ -1,47 +1,35 @@
 import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/admin";
+import { branchWhere } from "@/modules/access/guard";
+import { printPrefs } from "@/modules/branches/print";
+import { stamp } from "@/modules/shared/time";
 import AutoPrint from "../../AutoPrint";
+import { forStaff, Paper } from "../../paper";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Kitchen ticket", robots: { index: false } };
 
-// Kitchen Order Ticket — big items + qty, no prices.
-export default async function KotPrint({ params }) {
-  const gate = await requireAdmin();
-  if (gate.error) return <p style={{ fontFamily: "monospace", padding: 20 }}>Sign in as café staff to print.</p>;
-
-  const order = await prisma.order.findFirst({
-    where: { id: (await params).id, tenantId: gate.tenantId },
-    include: { items: true },
-  });
-  if (!order) return <p style={{ fontFamily: "monospace", padding: 20 }}>Order not found.</p>;
-
-  const when = new Date(order.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-
-  return (
-    <div className="tkt">
-      <AutoPrint />
-      <div className="c b xl">*** KOT ***</div>
-      <div className="row b"><span>{order.invoiceNo || `#${order.id.slice(-6).toUpperCase()}`}</span><span>{when}</span></div>
-      <div className="row"><span>{order.tableLabel ? `TABLE ${order.tableLabel}` : "COUNTER"}</span><span>{order.fulfilment.toUpperCase()}</span></div>
-      <div className="hr" />
-      {order.items.map((i) => (
-        <div className="item" key={i.id}>
-          <span className="qty">{i.qty}×</span>
-          <span>{i.name}{i.size && i.size !== "Regular" ? ` — ${i.size}` : ""}{i.milk ? ` · ${i.milk}` : ""}</span>
+// The ticket for the kitchen: big words, no prices.
+export default async function Ticket({ params }) {
+  const { id } = await params;
+  return forStaff("orders.view", async (gate) => {
+    const order = await prisma.order.findFirst({ where: { id, tenantId: gate.tenantId, ...branchWhere(gate) }, include: { items: true, branch: true } });
+    if (!order) return null;
+    return (
+      <Paper width={printPrefs(order.branch).paper}>
+        <AutoPrint />
+        <div className="mid"><h1>{order.tableLabel ? `Table ${order.tableLabel}` : order.source === "pos" ? "Counter" : "Pickup"}</h1><p className="big">{order.orderNo || order.invoiceNo || order.id.slice(-6).toUpperCase()}</p><p className="small">{stamp(order.createdAt)}</p></div>
+        {order.status === "cancelled" ? <p className="mark">CANCELLED</p> : order.paymentStatus !== "paid" && <p className="mark">NOT PAID YET: DON&apos;T START</p>}
+        <div className="gap">
+          {order.items.map((i) => (
+            <div key={i.id} style={{ padding: "1mm 0" }}>
+              <p className="big">{i.qty} × {i.name}</p>
+              {[i.size !== "Regular" && i.size, i.milk].filter(Boolean).length > 0 && <p>{[i.size !== "Regular" && i.size, i.milk].filter(Boolean).join(", ")}</p>}
+              {i.note && <p><b>Note: {i.note}</b></p>}
+            </div>
+          ))}
         </div>
-      ))}
-      <div className="hr" />
-      <style>{`
-        *{ margin:0; padding:0; box-sizing:border-box; }
-        body{ background:#fff; }
-        .tkt{ width:72mm; margin:0 auto; padding:4mm 2mm; font-family:ui-monospace,Menlo,Consolas,monospace; color:#000; }
-        .c{ text-align:center; } .b{ font-weight:700; } .xl{ font-size:17px; margin-bottom:4px; }
-        .row{ display:flex; justify-content:space-between; font-size:12px; }
-        .hr{ border-top:1px dashed #000; margin:6px 0; }
-        .item{ display:flex; gap:8px; font-size:16px; font-weight:700; padding:3px 0; }
-        .item .qty{ min-width:26px; }
-        @media print{ @page{ margin:0; size:80mm auto; } .tkt{ padding:2mm; } }
-      `}</style>
-    </div>
-  );
+        {order.kitchenNote && <div className="gap"><p className="big">{order.kitchenNote}</p></div>}
+      </Paper>
+    );
+  });
 }

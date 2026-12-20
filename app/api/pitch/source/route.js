@@ -1,39 +1,20 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireSuperadmin } from "@/lib/admin";
-import { readFile } from "fs/promises";
-import path from "path";
+import { requirePlatform } from "@/modules/access/guard";
+import { AppError } from "@/modules/shared/errors";
+import { api } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-
-function safe(name) {
-  return String(name || "Shoku-Pitch-Deck.pptx").replace(/[^\w.\- ]+/g, "_");
-}
-
-// Editable .pptx source — superadmin only.
-export async function GET() {
-  const gate = await requireSuperadmin();
-  if (gate.error) return NextResponse.json({ error: gate.error }, { status: gate.status });
-
-  const src = await prisma.pitchDeck.findFirst({ where: { kind: "pptx" }, orderBy: { createdAt: "desc" } });
-  if (src?.data) {
-    return new Response(src.data, {
-      headers: {
-        "Content-Type": src.mime || PPTX_MIME,
-        "Content-Disposition": `attachment; filename="${safe(src.filename)}"`,
-        "Content-Length": String(src.size || src.data.length),
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-  try {
-    const buf = await readFile(path.join(process.cwd(), "public", "pitch-deck.pptx"));
-    return new Response(buf, {
-      headers: { "Content-Type": PPTX_MIME, "Content-Disposition": 'attachment; filename="Shoku-Pitch-Deck.pptx"' },
-    });
-  } catch {
-    return NextResponse.json({ error: "No source uploaded yet." }, { status: 404 });
-  }
-}
+// The newest PowerPoint file, for the team only.
+export const GET = api(async () => {
+  await requirePlatform("settings");
+  const deck = await prisma.pitchDeck.findFirst({ where: { kind: "pptx" }, orderBy: { version: "desc" }, select: { data: true, version: true } });
+  if (!deck) throw new AppError("Nobody has uploaded a PowerPoint file yet.", 404);
+  return new Response(deck.data, {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "Content-Disposition": `attachment; filename="Cravely pitch deck ${deck.version}.pptx"`, "Content-Length": String(deck.data.length),
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    },
+  });
+});

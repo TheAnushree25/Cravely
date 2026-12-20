@@ -1,5 +1,7 @@
 # Deploy Pista to pista.maplestudios.co.in (Hostinger KVM, Node + PM2)
 
+> Written for an older setup. Where it differs from `README.md`, follow `README.md`.
+
 Goal: run the Pista app with PM2 on your VPS and serve it at
 `https://pista.maplestudios.co.in`, alongside your existing `maplestudios.co.in`.
 

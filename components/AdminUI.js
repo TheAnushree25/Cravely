@@ -33,12 +33,12 @@ const STATUS_STYLES = {
   preparing: "bg-amber-50 text-amber-700",
   ready: "bg-blue-50 text-blue-700",
   completed: "bg-green-50 text-green-700",
-  cancelled: "bg-red-50 text-red-600",
+  cancelled: "bg-error-tint text-error",
 };
 
 export function StatusBadge({ status }) {
   return (
-    <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold capitalize ${STATUS_STYLES[status] || "bg-gray-100 text-gray-600"}`}>
+    <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold capitalize ${STATUS_STYLES[status] || "bg-line/60 text-muted"}`}>
       {status}
     </span>
   );

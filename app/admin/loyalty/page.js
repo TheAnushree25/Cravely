@@ -1,120 +1,143 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SectionCard, formatINR } from "@/components/AdminUI";
+import { send, useAction, useApi } from "@/components/console/api";
+import Icon from "@/components/console/Icon";
+import { Button, Card, Check, Confirm, Empty, Field, Input, Loaded, More, PageHead, Panel, Photo, Pill, Problem, Select, Tabs, useNote } from "@/components/console/kit";
+import { MOST_TIERS, pointsFor } from "@/modules/loyalty/rules";
 
-const inp = "w-full rounded-lg border border-line px-3 py-2.5 text-[13px] outline-none focus:border-brand";
+const points = (n) => `${Number(n).toLocaleString("en-IN")} ${Number(n) === 1 ? "point" : "points"}`;
+
+// A number to change in the middle of a sentence.
+const Amount = (props) => (
+  <span className="inline-block w-24 align-middle"><Input type="number" inputMode="numeric" min="0" step="1" required className="text-center font-semibold tabular-nums" {...props} /></span>
+);
+
+function Rules({ data, onSaved }) {
+  const saved = JSON.stringify({ earnRate: String(data.earnRate), tiers: data.tiers.map((t) => ({ name: t.name, min: String(t.min) })) });
+  const [form, setForm] = useState(() => JSON.parse(saved));
+  const act = useAction();
+  useEffect(() => setForm(JSON.parse(saved)), [saved]);
+  const setTiers = (tiers) => setForm({ ...form, tiers });
+  const change = (i, part) => setTiers(form.tiers.map((t, j) => (j === i ? { ...t, ...part } : t)));
+  const rate = Number(form.earnRate) || 0, last = Number(form.tiers.at(-1).min) || 0;
+  const submit = (e) => { e.preventDefault(); act.run(async () => onSaved(await send("/api/loyalty", { method: "PUT", body: { ...form, rev: data.rev } }), "Saved")); };
+  return (
+    <Card>
+      <form onSubmit={submit} className="divide-y divide-line/60">
+        <div className="pb-6">
+          <p className="text-lg leading-[3rem]">For every ₹100, a guest earns <Amount aria-label="Points for every ₹100" max="100" value={form.earnRate} onChange={(e) => setForm({ ...form, earnRate: e.target.value })} /> points.</p>
+          <p className="text-sm text-muted">{rate ? `A bill of ₹350 earns ${points(pointsFor(350, rate))}.` : "At 0, nobody earns points."}</p>
+        </div>
+        <div className="py-6">
+          <h2 className="font-sans text-[15px] font-bold">Tiers</h2>
+          <ul className="mt-3 space-y-2">
+            {form.tiers.map((t, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="w-40"><Input aria-label={`Name of tier ${i + 1}`} required maxLength={20} value={t.name} onChange={(e) => change(i, { name: e.target.value })} /></span>
+                {i === 0 ? <span className="text-muted">for everybody, from the start</span> : (
+                  <>
+                    <span>from <Amount aria-label={`Points for ${t.name || "this tier"}`} value={t.min} onChange={(e) => change(i, { min: e.target.value })} /> points</span>
+                    <button type="button" aria-label={`Remove ${t.name || "this tier"}`} onClick={() => setTiers(form.tiers.filter((_, j) => j !== i))}
+                      className="grid h-11 w-11 place-items-center rounded-full text-muted transition-colors hover:bg-canvas hover:text-ink"><Icon name="close" size={18} /></button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          {form.tiers.length < MOST_TIERS && <Button tone="quiet" small className="-ml-3 mt-2" onClick={() => setTiers([...form.tiers, { name: "", min: String(last + 500) }])}>Add a tier</Button>}
+        </div>
+        <div className="pt-5">
+          <Problem error={act.error} className="mb-4" />
+          <Button type="submit" busy={act.busy} disabled={JSON.stringify(form) === saved}>Save changes</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+const Tile = ({ reward: r, onOpen }) => (
+  <button type="button" onClick={onOpen} className={`sheet overflow-hidden text-left transition duration-150 hover:shadow-card ${r.active && !r.gone ? "" : "opacity-70"}`}>
+    {r.type === "discount"
+      ? <span className="grid h-36 w-full place-items-center bg-brand-tint font-serif text-4xl font-medium text-brand-dark">₹{r.amount.toLocaleString("en-IN")} off</span>
+      : <Photo src={r.img} className="h-36 w-full" />}
+    <span className="flex items-start justify-between gap-3 p-4">
+      <span className="min-w-0"><span className="block font-bold [overflow-wrap:anywhere]">{r.title}</span><span className="mt-0.5 block text-sm text-muted">{points(r.cost)}</span></span>
+      {r.gone ? <Pill tone="warn">Not on the menu</Pill> : !r.active && <Pill>Off</Pill>}
+    </span>
+  </button>
+);
+
+function Reward({ data, reward, onClose, onSaved }) {
+  const [form, setForm] = useState({ type: "freeItem", title: "", itemId: "", active: true, ...reward, cost: String(reward?.cost || ""), amount: String(reward?.amount || "") });
+  const [ask, setAsk] = useState(null);
+  const act = useAction(), url = `/api/loyalty/rewards${reward?.id ? `/${reward.id}` : ""}`;
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const onMenu = data.items.some((i) => i.id === form.itemId);
+  const submit = (e) => {
+    e.preventDefault();
+    act.run(async () => onSaved(await send(url, { method: reward.id ? "PATCH" : "POST", body: { ...form, rev: data.rev } }), "Reward saved"));
+  };
+  const remove = () => setAsk({
+    title: `Remove ${reward.title}?`, text: "Guests can't pick it any more. Orders that already used it stay as they are.", yes: "Remove", tone: "danger",
+    work: async () => onSaved(await send(`${url}?rev=${data.rev}`, { method: "DELETE" }), "Reward removed"),
+  });
+  const spend = data.earnRate > 0 && Number(form.cost) > 0 ? Math.ceil((Number(form.cost) * 100) / data.earnRate) : 0;
+  return (
+    <>
+      <Panel open={!!reward} onClose={onClose} title={reward?.id ? "Change the reward" : "Add a reward"}
+        footer={<>{reward?.id && <Button tone="quiet" className="mr-auto" onClick={remove}>Remove</Button>}<Button type="submit" form="reward" busy={act.busy}>Save</Button></>}>
+        <form id="reward" onSubmit={submit} className="space-y-5">
+          <Tabs label="What the guest gets" value={form.type} onChange={(type) => setForm({ ...form, type })} items={[{ id: "freeItem", label: "A free item" }, { id: "discount", label: "Money off" }]} />
+          {form.type === "discount"
+            ? <Field label="Rupees off"><Input type="number" inputMode="numeric" min="1" max="10000" step="1" required value={form.amount} onChange={set("amount")} /></Field>
+            : (
+              <Field label="Item" error={form.itemId && !onMenu ? `${form.itemName || "This item"} isn't on your menu any more. Choose another one, or switch the reward off.` : ""}>
+                <Select required={form.active} value={onMenu ? form.itemId : ""} onChange={set("itemId")}>
+                  <option value="">Choose from your menu</option>
+                  {data.items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                </Select>
+              </Field>
+            )}
+          <Field label="Points it costs" hint={spend ? `A guest has them after spending about ₹${spend.toLocaleString("en-IN")}.` : ""}>
+            <Input type="number" inputMode="numeric" min="1" max="100000" step="1" required value={form.cost} onChange={set("cost")} />
+          </Field>
+          <Check label="Guests can pick it" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
+          <More label="Give it its own name"><Field label="Name" hint="Left empty, we call it by what it is."><Input maxLength={60} value={form.title} onChange={set("title")} /></Field></More>
+          <Problem error={act.error} />
+        </form>
+      </Panel>
+      <Confirm ask={ask} onDone={() => setAsk(null)} />
+    </>
+  );
+}
 
 export default function LoyaltyPage() {
-  const [earnRate, setEarnRate] = useState(10);
-  const [tiers, setTiers] = useState([]);
-  const [rewards, setRewards] = useState([]);
-  const [items, setItems] = useState([]);
-  const [savedS, setSavedS] = useState(false);
-  const [nr, setNr] = useState({ title: "", type: "discount", cost: 100, amount: 50, itemId: "" });
-  const [err, setErr] = useState("");
-
-  function load() {
-    fetch("/api/loyalty").then((r) => r.json()).then((d) => { setEarnRate(d.earnRate); setTiers(d.tiers || []); setRewards(d.rewards || []); });
-    fetch("/api/menu?all=1").then((r) => r.json()).then((d) => setItems(d.items || []));
-  }
-  useEffect(() => { load(); }, []);
-
-  async function saveSettings() {
-    await fetch("/api/loyalty", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ earnRate: Number(earnRate), tiers }) });
-    setSavedS(true);
-  }
-  function setTier(i, k, v) { setTiers((t) => t.map((x, j) => (j === i ? { ...x, [k]: v } : x))); setSavedS(false); }
-  function addTier() { setTiers((t) => [...t, { name: "New tier", min: 0 }]); setSavedS(false); }
-  function removeTier(i) { setTiers((t) => t.filter((_, j) => j !== i)); setSavedS(false); }
-
-  async function addReward() {
-    setErr("");
-    const res = await fetch("/api/loyalty/rewards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nr) });
-    if (!res.ok) { const d = await res.json(); setErr(d.error || "Failed"); return; }
-    setNr({ title: "", type: "discount", cost: 100, amount: 50, itemId: "" });
-    load();
-  }
-  async function toggleReward(rw) {
-    setRewards((a) => a.map((x) => (x.id === rw.id ? { ...x, active: !x.active } : x)));
-    await fetch(`/api/loyalty/rewards/${rw.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: !rw.active }) });
-  }
-  async function delReward(rw) {
-    if (!confirm(`Delete reward "${rw.title}"?`)) return;
-    const res = await fetch(`/api/loyalty/rewards/${rw.id}`, { method: "DELETE" });
-    if (res.ok) setRewards((a) => a.filter((x) => x.id !== rw.id));
-  }
-
+  const loyalty = useApi("/api/loyalty");
+  const [reward, setReward] = useState(null);
+  const [note, say] = useNote();
+  const saved = (next, words) => { loyalty.setData(next); setReward(null); say(words); };
   return (
-    <div className="mx-auto max-w-5xl">
-      <header className="mb-6"><h1 className="text-2xl font-bold tracking-tight">Loyalty</h1><p className="text-sm text-muted">Points, tiers and redeemable rewards.</p></header>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SectionCard title="Earning & tiers" action={<button onClick={saveSettings} className="rounded-lg bg-brand-dark px-3.5 py-1.5 text-[12px] font-bold text-white">{savedS ? "Saved ✓" : "Save"}</button>}>
-          <div className="p-5">
-            <label className="mb-1 block text-[12px] font-semibold text-ink/70">Points earned per ₹100 spent</label>
-            <input className={inp + " w-28"} type="number" value={earnRate} onChange={(e) => { setEarnRate(e.target.value); setSavedS(false); }} />
-            <div className="mb-2 mt-5 flex items-center justify-between">
-              <span className="text-[12px] font-semibold uppercase tracking-wide text-muted">Tiers</span>
-              <button onClick={addTier} className="text-[12px] font-bold text-brand">+ Add tier</button>
-            </div>
-            {tiers.map((t, i) => (
-              <div key={i} className="mb-2 flex items-center gap-2">
-                <input className={inp} value={t.name} onChange={(e) => setTier(i, "name", e.target.value)} />
-                <input className={inp + " w-28"} type="number" value={t.min} onChange={(e) => setTier(i, "min", Number(e.target.value))} placeholder="min pts" />
-                <button onClick={() => removeTier(i)} className="px-2 text-[13px] font-bold text-red-500">✕</button>
+    <>
+      <PageHead title="Loyalty" note="How guests earn points, and what they get for them." />
+      <Loaded of={loyalty}>
+        {(data) => (
+          <div className="space-y-10">
+            <Rules data={data} onSaved={saved} />
+            <section>
+              <div className="mb-4 flex items-center justify-between gap-4">
+                <h2 className="text-2xl">Rewards</h2>
+                <Button tone="plain" onClick={() => setReward({})}>Add a reward</Button>
               </div>
-            ))}
-            <p className="mt-1 text-[11.5px] text-muted">A customer's tier is the highest one whose minimum points they've reached.</p>
+              {data.rewards.length
+                ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{data.rewards.map((r) => <Tile key={r.id} reward={r} onOpen={() => setReward(r)} />)}</div>
+                : <Card flush><Empty title="No rewards yet">Add one, so guests have something to spend their points on.</Empty></Card>}
+            </section>
+            <Reward key={reward ? reward.id || "new" : "none"} data={data} reward={reward} onClose={() => setReward(null)} onSaved={saved} />
           </div>
-        </SectionCard>
-
-        <SectionCard title="Add a reward">
-          <div className="grid gap-3 p-5">
-            <input className={inp} placeholder="Reward title (e.g. Free Cappuccino)" value={nr.title} onChange={(e) => setNr({ ...nr, title: e.target.value })} />
-            <div className="flex gap-3">
-              <select className={inp} value={nr.type} onChange={(e) => setNr({ ...nr, type: e.target.value })}>
-                <option value="discount">₹ discount</option>
-                <option value="freeItem">Free item</option>
-              </select>
-              <input className={inp + " w-32"} type="number" value={nr.cost} onChange={(e) => setNr({ ...nr, cost: Number(e.target.value) })} placeholder="cost (pts)" />
-            </div>
-            {nr.type === "discount" ? (
-              <input className={inp} type="number" value={nr.amount} onChange={(e) => setNr({ ...nr, amount: Number(e.target.value) })} placeholder="₹ off" />
-            ) : (
-              <select className={inp} value={nr.itemId} onChange={(e) => setNr({ ...nr, itemId: e.target.value })}>
-                <option value="">Choose free item…</option>
-                {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
-              </select>
-            )}
-            {err && <div className="rounded-lg bg-red-50 px-3 py-2 text-[13px] font-medium text-red-600">{err}</div>}
-            <button onClick={addReward} className="rounded-xl bg-brand py-2.5 text-[13px] font-bold text-white">Add reward</button>
-          </div>
-        </SectionCard>
-      </div>
-
-      <SectionCard title="Rewards" className="mt-6">
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead><tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
-              <th className="px-5 py-3">Reward</th><th className="px-5 py-3">Type</th><th className="px-5 py-3">Cost</th><th className="px-5 py-3">Value</th><th className="px-5 py-3">Active</th><th className="px-5 py-3"></th>
-            </tr></thead>
-            <tbody>
-              {rewards.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-muted">No rewards yet.</td></tr>}
-              {rewards.map((r) => (
-                <tr key={r.id} className="border-b border-line last:border-0">
-                  <td className="px-5 py-3 font-semibold">{r.title}</td>
-                  <td className="px-5 py-3 text-muted">{r.type === "discount" ? "Discount" : "Free item"}</td>
-                  <td className="px-5 py-3">{r.cost} pts</td>
-                  <td className="px-5 py-3 text-muted">{r.type === "discount" ? formatINR(r.amount) + " off" : r.itemName}</td>
-                  <td className="px-5 py-3"><button onClick={() => toggleReward(r)} className={`relative h-6 w-10 rounded-full ${r.active ? "bg-brand" : "bg-gray-300"}`}><span className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-all ${r.active ? "right-1" : "left-1"}`} /></button></td>
-                  <td className="px-5 py-3"><button onClick={() => delReward(r)} className="text-[12px] font-bold text-red-500">Delete</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SectionCard>
-    </div>
+        )}
+      </Loaded>
+      {note}
+    </>
   );
 }

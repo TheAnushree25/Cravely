@@ -1,0 +1,22 @@
+/* Long written pages: the guide and the research. */
+.prose { max-width: 46rem; margin: 0 auto; font-size: 1rem; line-height: 1.7; overflow-wrap: anywhere; }
+.prose > :first-child { margin-top: 0; }
+.prose :is(h2, h3, h4) { line-height: 1.2; scroll-margin-top: 5rem; overflow-wrap: normal; }
+.prose h2 { margin: 3.5rem 0 1rem; font-size: 1.9rem; }
+.prose h3 { margin: 2.25rem 0 .6rem; font-size: 1.15rem; font-weight: 700; }
+.prose h4 { margin: 1.5rem 0 .4rem; font-weight: 700; }
+.prose :is(p, ul, ol, table, pre, blockquote) { margin: 0 0 1.1rem; }
+.prose ul { padding-left: 1.3rem; list-style: disc; }
+.prose ol { padding-left: 1.5rem; list-style: decimal; }
+.prose li { margin: .35rem 0; }
+.prose li::marker { color: rgb(var(--muted)); }
+.prose a { color: rgb(var(--brand)); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.prose hr { margin: 2.5rem 0; border: 0; border-top: 1px solid rgb(var(--line)); }
+.prose blockquote { padding-left: 1.1rem; border-left: 2px solid rgb(var(--brand) / .35); color: rgb(var(--muted)); }
+.prose table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .875rem; line-height: 1.5; overflow-wrap: normal; }
+.prose :is(th, td) { min-width: 7rem; padding: .7rem 1.2rem .7rem 0; border-bottom: 1px solid rgb(var(--line) / .7); text-align: left; vertical-align: top; }
+.prose th { color: rgb(var(--muted)); font-size: .8rem; font-weight: 600; }
+.prose code { padding: .1em .35em; border-radius: .35rem; background: rgb(var(--canvas)); font-size: .86em; }
+.prose pre { overflow-x: auto; padding: 1.1rem 1.25rem; border-radius: 1rem; background: rgb(var(--canvas)); font-size: .9rem; line-height: 1.6; }
+.prose pre code { padding: 0; background: none; }
+.prose img { max-width: 100%; border-radius: 1rem; }

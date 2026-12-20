@@ -1,34 +1,32 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { api, readJson } from "@/modules/shared/http";
+import { AppError, notFound } from "@/modules/shared/errors";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { currentDiner } from "@/modules/access/guard";
+import { readBinding, servingBranch } from "@/modules/branches/context";
+import { authorizeOrder } from "@/modules/tracking/access";
+import { rateOrder, rateVisit } from "@/modules/orders/feedback";
+import { clientIp, sharedLimit } from "@/lib/rateLimit";
+import { getCurrentTenant } from "@/lib/tenant";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const tenantId = session.user.tenantId;
-  if (!tenantId) return NextResponse.json({ error: "No tenant" }, { status: 400 });
+const HOUR = 3_600_000;
 
-  let b;
-  try {
-    b = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+export const POST = api(async (req) => {
+  assertSameOrigin(req);
+  const body = await readJson(req);
+  const tenant = await getCurrentTenant();
+  if (!tenant) throw new AppError("This café is not available.", 404);
+  const diner = await currentDiner(tenant.id);
+  if (body.orderId) {
+    const order = await authorizeOrder({ tenantId: tenant.id, orderId: String(body.orderId), userId: diner?.id, purpose: "feedback" });
+    if (!order) throw notFound("That order");
+    return rateOrder({ order, body });
   }
-  const rating = Math.max(1, Math.min(5, Number(b.rating) || 0));
-  if (!rating) return NextResponse.json({ error: "Rating is required." }, { status: 400 });
 
-  const fb = await prisma.feedback.create({
-    data: {
-      tenantId,
-      userId: session.user.id,
-      orderId: b.orderId || null,
-      name: session.user.name || null,
-      rating,
-      comment: (b.comment || "").slice(0, 500) || null,
-    },
-  });
-  return NextResponse.json({ ok: true, id: fb.id });
-}
+  const mine = await sharedLimit(`feedback:${tenant.id}:${clientIp(req)}`, { limit: 3, windowMs: HOUR });
+  const all = mine.ok && (await sharedLimit(`feedback:${tenant.id}`, { limit: 60, windowMs: HOUR }));
+  if (!all?.ok) throw new AppError("Thank you, we have your feedback. Please try again in an hour.", 429);
+  const branch = await servingBranch(tenant.id, await readBinding(tenant.id));
+  return rateVisit({ tenantId: tenant.id, branchId: branch.id, diner, body });
+});

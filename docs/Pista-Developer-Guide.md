@@ -118,8 +118,8 @@ The café. Holds white-label config, AI feature flags, loyalty config, and Whats
 | `slug` | String **@unique** | Subdomain label, e.g. `cbtl` |
 | `status` | String = `active` | `active` \| `trial` \| `suspended` (non-active blocks storefront/orders) |
 | `plan` | String = `growth` | `starter` \| `growth` \| `enterprise` (drives MRR in analytics) |
-| `brandHex` | String = `#7AB04A` | Primary brand color |
-| `darkHex` | String = `#36511F` | Dark brand color |
+| `brandHex` | String = `#761631` | Primary brand color |
+| `darkHex` | String = `#4A0E1F` | Dark brand color |
 | `font` | String = `Inter` | White-label font |
 | `aiAssistant` | Boolean = true | AI feature flags (toggle storefront AI surfaces) |
 | `aiCards` | Boolean = true | |

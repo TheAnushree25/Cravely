@@ -1,5 +1,7 @@
 # Deploying Pista on your own hosting
 
+> Written for an older setup. Where it differs from `README.md`, follow `README.md`.
+
 Pista is a standard Next.js 14 app with a Prisma database. You can run it three
 ways. **Docker is recommended** for a server/VPS.
 

@@ -1,47 +1,25 @@
-import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin";
 import { prisma } from "@/lib/db";
 import { getCurrentTenant } from "@/lib/tenant";
+import { requireStaff } from "@/modules/access/guard";
+import { notFound } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
+import { clearTable, removeTable, updateTable } from "@/modules/tables/service";
 
 export const dynamic = "force-dynamic";
 
-// Public: storefront resolves a table's label for the "ordering for Table X" banner.
-export async function GET(_req, { params }) {
+// Public: which table an old sticker (a plain link without a code) belongs to.
+export const GET = api(async (_req, { id }) => {
   const tenant = await getCurrentTenant();
-  const table = await prisma.table.findFirst({ where: { id: (await params).id, tenantId: tenant?.id, active: true } });
-  if (!table) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ id: table.id, label: table.label });
-}
+  const table = tenant && (await prisma.table.findFirst({
+    where: { id, tenantId: tenant.id, active: true, legacyQrAllowed: true }, select: { id: true, label: true, branch: { select: { name: true } } },
+  }));
+  if (!table) throw notFound("That table");
+  return { id: table.id, label: table.label, branchName: table.branch?.name || "" };
+});
 
-export async function PATCH(req, { params }) {
-  const gate = await requireAdmin();
-  if (gate.error) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  const existing = await prisma.table.findFirst({ where: { id: (await params).id, tenantId: gate.tenantId } });
-  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  let b;
-  try {
-    b = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  const data = {};
-  if ("active" in b) data.active = !!b.active;
-  if ("label" in b) data.label = String(b.label).trim().slice(0, 30);
-  const table = await prisma.table.update({ where: { id: (await params).id }, data });
-  return NextResponse.json(table);
-}
+export const PATCH = api(async (req, { id }) => updateTable(await requireStaff("floor.layout"), id, await readJson(req)));
 
-export async function DELETE(_req, { params }) {
-  const gate = await requireAdmin();
-  if (gate.error) return NextResponse.json({ error: gate.error }, { status: gate.status });
-  const existing = await prisma.table.findFirst({ where: { id: (await params).id, tenantId: gate.tenantId } });
-  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const refs = await prisma.order.count({ where: { tableId: (await params).id } });
-  if (refs > 0) {
-    // keep order history intact — deactivate instead of hard delete
-    await prisma.table.update({ where: { id: (await params).id }, data: { active: false } });
-    return NextResponse.json({ ok: true, deactivated: true });
-  }
-  await prisma.table.delete({ where: { id: (await params).id } });
-  return NextResponse.json({ ok: true });
-}
+// Ends the sessions at this table.
+export const POST = api(async (_req, { id }) => clearTable(await requireStaff("floor.layout"), id));
+
+export const DELETE = api(async (_req, { id }) => removeTable(await requireStaff("floor.layout"), id));

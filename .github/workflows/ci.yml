@@ -23,9 +23,11 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shoku
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shoku
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ci-placeholder-secret
       NEXT_PUBLIC_SITE_URL: https://getshoku.com
+      BASE_DOMAIN: shoku.maplestudios.co.in
     steps:
       - uses: actions/checkout@v4
       - name: Set up Node
@@ -35,13 +37,21 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Prisma generate + schema push
+      - name: Check environment
+        run: node scripts/check-env.mjs
+      - name: Prisma generate + migrate
         run: |
           npx prisma generate
-          npx prisma db push --skip-generate
+          npx prisma migrate deploy
+      - name: Boundary check
+        run: node scripts/check-boundaries.mjs
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
-        run: npx vitest run
-      - name: Build (prisma generate + next build)
+        run: npx vitest run --exclude "tests/integration/**"
+      - name: Integration tests
+        run: npm run test:integration
+      - name: Build
         run: npm run build
 
   security-audit:
@@ -54,7 +64,5 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      # Hard gate: fails the build on any high/critical advisory. The tree is clean
-      # as of the Next 15 / next-auth 4.24.15 upgrade (+ postcss/sharp overrides).
       - name: npm audit (high+)
         run: npm audit --audit-level=high

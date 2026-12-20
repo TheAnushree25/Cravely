@@ -1,24 +1,39 @@
-# Self-host Pista with Docker Compose.
-#   1) Set NEXTAUTH_SECRET in a .env file next to this one (openssl rand -base64 32)
+# The whole app on one machine: database, app and the worker that runs its timed jobs.
+#   1) Put DB_PASSWORD, NEXTAUTH_SECRET, CRON_SECRET, KEY_ENCRYPTION_KEY, NEXTAUTH_URL and BASE_DOMAIN in .env
+#      (make a secret with: openssl rand -base64 32; DB_PASSWORD only letters and digits)
 #   2) docker compose up -d --build
-#   3) (first run only) seed the menu:  docker compose exec app npm run seed
-#
-# Uses SQLite by default, persisted in the named volume. For Postgres, set the
-# Prisma provider to "postgresql" and point DATABASE_URL at your database.
+#   3) Only the first time: docker compose exec app npm run seed
+x-app: &app
+  build: .
+  image: cravely:latest
+  restart: unless-stopped
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgresql://cravely:${DB_PASSWORD:?set DB_PASSWORD in .env}@db:5432/cravely
+    NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL in .env}
+    NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in .env}
+    CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env}
+    KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:?set KEY_ENCRYPTION_KEY in .env}
 
 services:
-  app:
-    build: .
-    image: ghcr.io/maple-studios-co-in/pista:latest
-    ports:
-      - "3000:3000"
-    environment:
-      - DATABASE_URL=file:./dev.db
-      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
-      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in your .env}
-    volumes:
-      - pista-db:/app/prisma
+  db:
+    image: postgres:16-alpine
     restart: unless-stopped
+    environment: { POSTGRES_USER: cravely, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: cravely }
+    volumes: ["cravely-db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cravely"], interval: 10s, timeout: 5s, retries: 6 }
+
+  app:
+    <<: *app
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: { db: { condition: service_healthy } }
+
+  jobs:
+    <<: *app
+    environment: { <<: *env, APP_URL: "http://app:3000" }
+    command: ["node", "scripts/run-jobs.mjs"]
+    healthcheck: { disable: true }
+    depends_on: { app: { condition: service_healthy } }
 
 volumes:
-  pista-db:
+  cravely-db:

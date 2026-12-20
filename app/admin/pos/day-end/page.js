@@ -1,95 +1,85 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { formatINR } from "@/lib/menu";
+import { useState } from "react";
+import { WAY } from "@/components/admin/orders/words";
+import { queryString, send, useApi } from "@/components/console/api";
+import { Button, buttonClass, Card, Confirm, Figure, Input, Loaded, PageHead, Pill, useNote } from "@/components/console/kit";
+import { useOutlet } from "@/components/console/outlet";
+import { formatPaise } from "@/modules/shared/money";
+import { addDays, clock, longDay, stamp, todayIst } from "@/modules/shared/time";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const Rows = ({ rows }) => (
+  <dl className="space-y-3 text-[15px]">
+    {rows.filter(Boolean).map(([label, value, strong]) => <div key={label} className={`flex items-baseline justify-between gap-4 ${strong ? "border-t border-line pt-3 font-bold" : ""}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>)}
+  </dl>
+);
+const each = (map) => Object.entries(map).map(([way, m]) => [`${WAY[way] || way}, ${m.count}`, formatPaise(m.paise)]);
 
-export default function DayEndPage() {
-  const [date, setDate] = useState(today());
-  const [r, setR] = useState(null);
-  const [err, setErr] = useState("");
-
-  const load = (d) =>
-    fetch(`/api/pos/day-end?date=${d}`)
-      .then((res) => (res.ok ? res.json() : res.json().then((e) => Promise.reject(e.error))))
-      .then(setR)
-      .catch((e) => setErr(String(e)));
-  useEffect(() => { load(date); }, [date]);
-
-  function exportCsv() {
-    if (!r) return;
-    const rows = [
-      ["Date", r.date], ["Bills", r.bills], ["Gross", r.gross], ["Subtotal", r.subtotal],
-      ["Discounts", r.discounts], ["GST", r.tax], ["CGST", r.cgst], ["SGST", r.sgst],
-      ["POS bills", r.posBills], ["Online bills", r.onlineBills], ["Avg bill", r.avgBill],
-      [], ["Payment method", "Amount"],
-      ...Object.entries(r.byMethod),
-      [], ["Top item", "Qty"],
-      ...r.topItems.map((t) => [t.name, t.qty]),
-    ];
-    const csv = rows.map((row) => (row || []).map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `shoku-dayend-${r.date}.csv`;
-    a.click();
-  }
-
-  if (err) return <div className="p-8 text-sm text-red-600">{err}</div>;
-
+function Day({ state, onClose }) {
+  const s = state.summary, back = [...s.voids, ...s.refunds];
   return (
-    <div className="mx-auto max-w-3xl p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
-        <h1 className="text-2xl font-bold tracking-tight">Day-end report</h1>
-        <div className="ml-auto flex items-center gap-2">
-          <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)}
-            className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none" />
-          <button onClick={() => window.print()} className="rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] font-bold">Print</button>
-          <button onClick={exportCsv} className="rounded-xl bg-brand px-3.5 py-2 text-[13px] font-bold text-white">CSV</button>
-          <Link href="/admin/pos" className="rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] font-bold">← POS</Link>
+    <div className="space-y-6">
+      {state.after && <p className="rounded-2xl bg-accent-tint px-5 py-4 text-sm"><b>After closing:</b> {[state.after.sales.count && `${state.after.sales.count} more payment${state.after.sales.count === 1 ? "" : "s"}, ${formatPaise(state.after.sales.paise)}`, state.after.backPaise && `${formatPaise(state.after.backPaise)} given back`].filter(Boolean).join(" and ")}. The closed day below stays as it was.</p>}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Figure label="Sales" value={formatPaise(s.sales.paise)} note={`${s.sales.count} bill${s.sales.count === 1 ? "" : "s"}`} />
+        <Figure label="Given back" value={formatPaise(s.backPaise)} note={back.length ? `${s.voids.length} void, ${s.refunds.length} refunded` : "Nothing"} />
+        <Figure label="Kept" value={formatPaise(s.netPaise)} note={`${formatPaise(s.taxPaise)} of the sales is tax`} />
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card title="How guests paid">
+          <Rows rows={[...each(s.tenders), s.channels.online.count > 0 && [`Online, ${s.channels.online.count}`, formatPaise(s.channels.online.paise)], ["Together", formatPaise(s.sales.paise), true]]} />
+        </Card>
+        <Card title="Where they ordered">
+          <Rows rows={[[`At the till, ${s.channels.till.count}`, formatPaise(s.channels.till.paise)], [`By phone, paid at the counter, ${s.channels.counter.count}`, formatPaise(s.channels.counter.paise)], [`By phone, paid online, ${s.channels.online.count}`, formatPaise(s.channels.online.paise)], s.unpaid.count > 0 && [`Not paid yet, ${s.unpaid.count}`, formatPaise(s.unpaid.paise)]]} />
+        </Card>
+        <Card title="Tax and discounts">
+          <Rows rows={[["CGST", formatPaise(s.cgstPaise)], ["SGST", formatPaise(s.sgstPaise)], ["Discounts", formatPaise(s.discountPaise)], s.rewardPaise > 0 && ["Points and app rewards", formatPaise(s.rewardPaise)], s.invoices && ["Bills", s.invoices.first === s.invoices.last ? s.invoices.first : `${s.invoices.first} to ${s.invoices.last}`]]} />
+        </Card>
+        <Card title="Cash drawer" action={<Link href="/admin/pos/shift" className="text-sm font-bold text-brand-dark hover:underline">Shifts</Link>}>
+          {s.shifts.length ? (
+            <ul className="space-y-3 text-[15px]">{s.shifts.map((x) => <li key={x.id} className="flex items-center justify-between gap-4"><span>{clock(x.openedAt)} to {x.closedAt ? clock(x.closedAt) : "now"}<span className="block text-[13px] text-muted">{x.closedBy || x.openedBy}{x.note ? `: ${x.note}` : ""}</span></span>{x.closedAt ? <Pill tone={x.variancePaise ? "bad" : "good"}>{x.variancePaise ? `${formatPaise(Math.abs(x.variancePaise))} ${x.variancePaise < 0 ? "short" : "over"}` : "Exact"}</Pill> : <Pill tone="warn">Still open</Pill>}</li>)}</ul>
+          ) : <p className="text-sm text-muted">The till wasn&apos;t opened this day.</p>}
+        </Card>
+      </div>
+      {back.length > 0 && (
+        <Card title="Given back">
+          <ul className="divide-y divide-line/70 text-[15px]">{back.map((b, i) => <li key={i} className="flex items-baseline justify-between gap-4 py-3 first:pt-0 last:pb-0"><span><b>{b.no}</b> {b.reason}<span className="block text-[13px] text-muted">{b.by}{b.approvedBy ? `, approved by ${b.approvedBy}` : ""} ({WAY[b.method] || b.method})</span></span><span className="tabular-nums">{formatPaise(b.paise)}</span></li>)}</ul>
+        </Card>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-muted">{state.closed ? `Closed by ${state.closed.by}, ${stamp(state.closed.at)}` : state.shiftOpen ? "Close the till first, then the day." : "Closing the day freezes these numbers."}</p>
+        <div className="flex gap-2">
+          <a className={buttonClass(state.closed ? "main" : "plain")} href={`/print/day/${state.branch.id}/${state.date}`} target="_blank" rel="noreferrer">Print report</a>
+          {!state.closed && <Button disabled={state.shiftOpen} onClick={onClose}>Close the day</Button>}
         </div>
       </div>
-
-      {!r ? (
-        <div className="p-8 text-sm text-muted">Loading…</div>
-      ) : (
-        <>
-          <div className="hidden print:block"><h1 className="text-xl font-bold">Day-end · {r.date}</h1></div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[["Gross sales", formatINR(r.gross)], ["Bills", r.bills], ["Avg bill", formatINR(r.avgBill)], ["GST collected", formatINR(r.tax)]].map(([l, v]) => (
-              <div key={l} className="rounded-2xl border border-line bg-white p-4 shadow-card">
-                <div className="font-serif text-xl font-semibold">{v}</div>
-                <div className="mt-1 text-[12px] text-muted">{l}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
-              <h3 className="mb-2 text-sm font-bold">Payment split</h3>
-              {Object.entries(r.byMethod).length === 0 && <div className="text-[13px] text-muted">No paid bills.</div>}
-              {Object.entries(r.byMethod).map(([m, v]) => (
-                <div key={m} className="flex justify-between border-b border-line py-1.5 text-[13.5px]">
-                  <span className="uppercase">{m}</span><b>{formatINR(v)}</b>
-                </div>
-              ))}
-              <div className="mt-2 flex justify-between text-[12.5px] text-muted"><span>POS / online bills</span><span>{r.posBills} / {r.onlineBills}</span></div>
-              <div className="flex justify-between text-[12.5px] text-muted"><span>Discounts given</span><span>{formatINR(r.discounts)}</span></div>
-              <div className="flex justify-between text-[12.5px] text-muted"><span>CGST / SGST</span><span>{formatINR(r.cgst)} / {formatINR(r.sgst)}</span></div>
-            </div>
-            <div className="rounded-2xl border border-line bg-white p-4 shadow-card">
-              <h3 className="mb-2 text-sm font-bold">Top items</h3>
-              {r.topItems.length === 0 && <div className="text-[13px] text-muted">—</div>}
-              {r.topItems.map((t) => (
-                <div key={t.name} className="flex justify-between border-b border-line py-1.5 text-[13.5px]">
-                  <span className="truncate pr-2">{t.name}</span><b>×{t.qty}</b>
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
     </div>
+  );
+}
+
+export default function DayClose() {
+  const [branchId, picker] = useOutlet();
+  const [date, setDate] = useState(todayIst());
+  const day = useApi(branchId ? `/api/pos/day-end${queryString({ branchId, date })}` : null);
+  const [ask, setAsk] = useState(null);
+  const [note, say] = useNote();
+  const today = todayIst();
+  const close = () => setAsk({
+    title: "Close this day?", yes: "Close the day", text: `${longDay(`${date}T12:00:00+05:30`)} will be frozen and can't be opened again. Anything you change later is shown separately.`,
+    work: async () => { await send("/api/pos/day-end/close", { body: { branchId, date } }); },
+  });
+  return (
+    <>
+      <PageHead title="Day close" note={longDay(`${date}T12:00:00+05:30`)}>
+        {picker}
+        <Button tone="plain" aria-label="The day before" onClick={() => setDate(addDays(date, -1))}>←</Button>
+        <Input type="date" aria-label="Day" max={today} value={date} onChange={(e) => e.target.value >= "2000" && e.target.value <= today && setDate(e.target.value)} className="!w-auto" />
+        <Button tone="plain" aria-label="The day after" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>→</Button>
+      </PageHead>
+      <Loaded of={day}>{(state) => <Day state={state} onClose={close} />}</Loaded>
+      <Confirm ask={ask} onDone={(yes) => { setAsk(null); if (yes) { say("The day is closed."); day.reload(); } }} />
+      {note}
+    </>
   );
 }

@@ -1,27 +1,15 @@
-import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin";
-import { prisma } from "@/lib/db";
+import { requireStaff } from "@/modules/access/guard";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { advanceOrder } from "@/modules/kitchen/service";
+import { api, readJson } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED = ["preparing", "ready", "completed", "cancelled"];
-
-export async function PATCH(req, { params }) {
-  const gate = await requireAdmin();
-  if (gate.error) return NextResponse.json({ error: gate.error }, { status: gate.status });
-
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  if (!ALLOWED.includes(body.status)) return NextResponse.json({ error: "Invalid status" }, { status: 400 });
-
-  const res = await prisma.order.updateMany({
-    where: { id: (await params).id, tenantId: gate.tenantId },
-    data: { status: body.status },
-  });
-  if (res.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json({ id: (await params).id, status: body.status });
-}
+// The next step for a ticket: start, ready, handed over, or cancelled with a reason.
+export const PATCH = api(async (req, params) => {
+  assertSameOrigin(req);
+  const body = await readJson(req);
+  const gate = await requireStaff(body.status === "cancelled" ? "orders.cancel" : "orders.advance");
+  const order = await advanceOrder({ gate, orderId: params.id, to: body.status, expectedVersion: body.expectedVersion, reason: body.reason });
+  return { id: order.id, status: order.status, version: order.version, refundState: order.refundState };
+});

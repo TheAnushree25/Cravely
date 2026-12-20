@@ -106,13 +106,14 @@ async function main() {
   console.log("Seeding Shoku (multi-tenant)…");
 
   // Platform superadmin (global)
-  await ensureUser({ email: "super@shoku.app", name: "Shoku Admin", role: "superadmin", tenantId: null, points: 0 });
+  const superadmin = await ensureUser({ email: "super@shoku.app", name: "Shoku Admin", role: "superadmin", tenantId: null, points: 0 });
+  if (!superadmin.platformRole) await prisma.user.update({ where: { id: superadmin.id }, data: { platformRole: "owner" } });
 
   // ---- Tenant 1: CBTL (the default/primary café) ----
   const cbtl = await prisma.tenant.upsert({
     where: { slug: "cbtl" },
     update: {},
-    create: { name: "The Coffee Bean & Tea Leaf", slug: "cbtl", storeName: "CBTL · Indiranagar", address: "100 Ft Rd, Indiranagar, Bengaluru", brandHex: "#7AB04A", darkHex: "#36511F", plan: "enterprise", tiers: JSON.stringify(DEFAULT_TIERS) },
+    create: { name: "The Coffee Bean & Tea Leaf", slug: "cbtl", storeName: "CBTL · Indiranagar", address: "100 Ft Rd, Indiranagar, Bengaluru", brandHex: "#761631", darkHex: "#4A0E1F", plan: "enterprise", tiers: JSON.stringify(DEFAULT_TIERS) },
   });
   await seedMenu(cbtl, ITEMS);
   const owner1 = await ensureUser({ email: "demo@shoku.app", name: "Maple Studios", role: "owner", tenantId: cbtl.id, points: 1240 });

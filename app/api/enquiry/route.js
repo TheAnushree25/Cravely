@@ -1,40 +1,16 @@
-import { NextResponse } from "next/server";
-import { rateLimit, clientIp } from "@/lib/rateLimit";
-import { logAudit } from "@/lib/audit";
+import { clientIp, sharedLimit } from "@/lib/rateLimit";
+import { receiveEnquiry } from "@/modules/platform/leads";
+import { AppError } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-// Public demo/sales enquiry form. Leads land in the platform audit log
-// (action "lead.enquiry") so the superadmin sees them at /super/audit.
-export async function POST(req) {
-  const ip = clientIp(req);
-  if (!rateLimit(`enquiry:${ip}`, { limit: 5, windowMs: 3_600_000 }).ok) {
-    return NextResponse.json({ error: "Too many requests — please try again in a while." }, { status: 429 });
+// The form on our website. Anyone can send it, so one address only gets a few tries an hour.
+export const POST = api(async (req) => {
+  if (!(await sharedLimit(`enquiry:${clientIp(req)}`, { limit: 5, windowMs: 3_600_000 })).ok) {
+    throw new AppError("You've sent a few enquiries already. Please try again in an hour, or call us.", 429);
   }
-
-  let b;
-  try {
-    b = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-
-  const name = String(b.name || "").trim().slice(0, 80);
-  const email = String(b.email || "").trim().toLowerCase().slice(0, 120);
-  const phone = String(b.phone || "").trim().slice(0, 24);
-  const cafe = String(b.cafe || "").trim().slice(0, 120);
-  const message = String(b.message || "").trim().slice(0, 1000);
-
-  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return NextResponse.json({ error: "Please tell us your name and a valid email." }, { status: 400 });
-  }
-
-  await logAudit({
-    session: { user: { email } }, // actorEmail = the lead's email
-    action: "lead.enquiry",
-    target: cafe || email,
-    meta: { name, phone: phone || "—", message: message.slice(0, 300) || "—" },
-  });
-
-  return NextResponse.json({ ok: true });
-}
+  const body = await readJson(req);
+  // Only programs fill in the field that people can't see. They get a normal answer.
+  if (!body.website) await receiveEnquiry(body);
+});

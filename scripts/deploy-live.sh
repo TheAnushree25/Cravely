@@ -47,7 +47,7 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   warn "Uncommitted changes on the server will be discarded (deploys must be clean)."
 fi
 git reset --hard "origin/$BRANCH"
-git clean -fd -e .env -e 'prisma/dev.db*'   # drop stray files, KEEP env + db + backups
+git clean -fd -e .env   # drop stray files, keep the settings
 NEW_COMMIT="$(git rev-parse HEAD)"
 log "Now at ${NEW_COMMIT:0:8}  $(git log -1 --pretty=%s)"
 
@@ -55,20 +55,17 @@ if [ "$PREV_COMMIT" = "$NEW_COMMIT" ]; then
   log "Already up to date — rebuilding anyway to be safe."
 fi
 
-# 2. Back up the database (timestamped; keep the 10 newest).
-if [ -f prisma/dev.db ]; then
-  BK="prisma/dev.db.bak-$(date +%Y%m%d%H%M%S)"
-  cp prisma/dev.db "$BK"
-  log "DB backed up → $BK"
-  ls -1t prisma/dev.db.bak-* 2>/dev/null | tail -n +11 | xargs -r rm -f
-fi
+# 2. Back up the database.
+bash scripts/backup-db.sh
+grep -q '^CRON_SECRET=' .env || echo "CRON_SECRET=\"$(openssl rand -hex 32)\"" >> .env
+grep -q '^KEY_ENCRYPTION_KEY=' .env || echo "KEY_ENCRYPTION_KEY=\"$(openssl rand -hex 32)\"" >> .env
 
 # 3. Deps + schema + migration.
 log "Installing deps…"
 npm ci
 
-log "Applying schema (additive; --accept-data-loss covers SQLite table rebuilds)…"
-npx prisma db push --skip-generate --accept-data-loss
+log "Bringing the database up to date…"
+npx prisma migrate deploy
 
 if [ -f prisma/migrate-to-multitenant.js ]; then
   log "Running multi-tenant migration (idempotent)…"
@@ -89,6 +86,8 @@ else
   warn "$APP_NAME not under PM2 — starting it (npm start)."
   pm2 start npm --name "$APP_NAME" -- start
 fi
+# The clock of the app: messages, unpaid orders, announcements, health checks.
+if pm2 describe "$APP_NAME-jobs" >/dev/null 2>&1; then pm2 restart "$APP_NAME-jobs" --update-env; else pm2 start node --name "$APP_NAME-jobs" -- --env-file=.env scripts/run-jobs.mjs; fi
 pm2 save >/dev/null 2>&1 || true
 
 log "Health check → $HEALTH_URL"

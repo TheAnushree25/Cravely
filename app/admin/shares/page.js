@@ -1,79 +1,91 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
+import { queryString, send, useAction, useApi } from "@/components/console/api";
+import { Button, buttonClass, Card, Empty, Field, Input, Loaded, Loading, PageHead, Panel, Person, Problem, Table, Tabs, useNote } from "@/components/console/kit";
+import { ago, stamp } from "@/modules/shared/time";
+import { useAddress } from "../analytics/parts";
+import { Pages } from "../customers/parts";
 
-// Share-to-earn approval queue: diners submit post links; approving awards points.
-export default function SharesPage() {
-  const [posts, setPosts] = useState([]);
-  const [busy, setBusy] = useState(null); // post id being decided
-  const [err, setErr] = useState("");
+const EMPTY = {
+  pending: ["Nothing waiting", "When a guest shares a post about your café, it waits here for your yes."],
+  approved: ["Nothing approved yet", "Posts you said yes to are kept here."],
+  rejected: ["Nothing declined", "Posts you said no to are kept here."],
+};
 
-  function load() {
-    fetch("/api/admin/social-posts").then((r) => (r.ok ? r.json() : [])).then(setPosts).catch(() => {});
-  }
-  useEffect(() => { load(); }, []);
-
-  async function decide(id, action) {
-    setBusy(id); setErr("");
-    const res = await fetch("/api/admin/social-posts", {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, action }),
-    });
-    setBusy(null);
-    if (!res.ok) { const d = await res.json().catch(() => ({})); setErr(d.error || "Failed"); }
-    load();
-  }
-
-  const pending = posts.filter((p) => p.status === "pending");
-  const decided = posts.filter((p) => p.status !== "pending");
-
+function Post({ post, reward, onClose, onDone }) {
+  const [declining, setDeclining] = useState(false), [reason, setReason] = useState("");
+  const act = useAction(), waiting = post?.status === "pending";
+  const decide = (action) => act.run(async () => {
+    const { points } = await send("/api/admin/social-posts", { method: "PATCH", body: { id: post.id, action, reason: action === "decline" ? reason : "" } });
+    onDone(action === "approve" ? `Approved. ${post.name} got ${points} points.` : "Declined");
+  });
   return (
-    <div className="mx-auto max-w-3xl p-5">
-      <h1 className="text-2xl font-bold tracking-tight">Share posts</h1>
-      <p className="mt-1 text-sm text-muted">
-        Diners who posted their order on social media. Approve to award their points — check the link actually shows your café.
-      </p>
-      {err && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">{err}</div>}
-
-      <h3 className="mb-2 mt-6 text-sm font-bold">Waiting for review {pending.length > 0 && `(${pending.length})`}</h3>
-      {pending.length === 0 && <p className="text-[13px] text-muted">Nothing pending — nudge your regulars to share! 📸</p>}
-      <div className="grid gap-3">
-        {pending.map((p) => (
-          <div key={p.id} className="rounded-2xl border border-line bg-white p-4 shadow-card">
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <b>{p.user?.name || p.user?.email}</b>
-              {p.user?.phone && <span className="text-muted">· {p.user.phone}</span>}
-              <span className="ml-auto text-[11px] text-muted">{new Date(p.createdAt).toLocaleString("en-IN")}</span>
-            </div>
-            <a href={p.url} target="_blank" rel="noreferrer" className="mt-1.5 block truncate text-[13px] font-semibold text-brand-dark underline">{p.url}</a>
-            {p.note && <p className="mt-1 text-[12.5px] text-muted">{p.note}</p>}
-            <div className="mt-3 flex gap-2">
-              <button onClick={() => decide(p.id, "approve")} disabled={busy === p.id}
-                className="rounded-lg bg-brand px-4 py-2 text-[12.5px] font-bold text-white disabled:opacity-50">✓ Approve &amp; award</button>
-              <button onClick={() => decide(p.id, "reject")} disabled={busy === p.id}
-                className="rounded-lg border border-line px-4 py-2 text-[12.5px] font-bold text-red-500 disabled:opacity-50">Reject</button>
-            </div>
+    <Panel open={!!post} onClose={onClose} title={post?.name || ""} note={post && `Sent ${stamp(post.sentAt)}`}
+      footer={waiting && (declining
+        ? <><Button tone="plain" disabled={act.busy} onClick={() => setDeclining(false)}>Back</Button><Button tone="danger" type="submit" form="decline" busy={act.busy}>Decline</Button></>
+        : <><Button tone="plain" disabled={act.busy} onClick={() => setDeclining(true)}>Decline</Button><Button busy={act.busy} onClick={() => decide("approve")}>Approve, +{reward} points</Button></>)}>
+      {post && (
+        <div className="space-y-6">
+          <div>
+            <p className="font-serif text-xl">{post.site}</p>
+            {post.note && <p className="mt-2 whitespace-pre-line text-sm">{post.note}</p>}
+            {post.url
+              ? <a href={post.url} target="_blank" rel="noopener noreferrer nofollow" className={`${buttonClass("plain")} mt-4`}>Open the post</a>
+              : <p className="mt-2 text-sm text-muted">The link doesn&apos;t work.</p>}
           </div>
-        ))}
-      </div>
-
-      {decided.length > 0 && (
-        <>
-          <h3 className="mb-2 mt-8 text-sm font-bold">Decided</h3>
-          <div className="overflow-hidden rounded-2xl border border-line bg-white">
-            {decided.map((p) => (
-              <div key={p.id} className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[12.5px] last:border-0">
-                <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${p.status === "approved" ? "bg-green-50 text-green-700" : "bg-red-50 text-red-500"}`}>
-                  {p.status}
-                </span>
-                <span className="truncate">{p.user?.name || p.user?.email}</span>
-                <a href={p.url} target="_blank" rel="noreferrer" className="max-w-[180px] truncate text-muted underline">{p.url}</a>
-                <span className="ml-auto whitespace-nowrap font-bold text-brand-dark">{p.status === "approved" ? `+${p.points} pts` : "—"}</span>
-              </div>
-            ))}
-          </div>
-        </>
+          {!waiting && (
+            <p className="text-sm text-muted">
+              {[post.status === "approved" ? `Approved, ${post.points} points` : "Declined", post.by && `by ${post.by}`, post.decidedAt && `on ${stamp(post.decidedAt)}`].filter(Boolean).join(" ")}
+              {post.reason && <span className="mt-1 block">Reason: {post.reason}</span>}
+            </p>
+          )}
+          {declining && (
+            <form id="decline" onSubmit={(e) => { e.preventDefault(); decide("decline"); }}>
+              <Field label="Reason" hint="The guest sees it."><Input autoFocus required minLength={3} maxLength={200} placeholder="The post isn't public" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            </form>
+          )}
+          <Problem error={act.error} />
+        </div>
       )}
-    </div>
+    </Panel>
   );
+}
+
+function Shares() {
+  const [fields, set] = useAddress(), [post, setPost] = useState(null);
+  const [note, say] = useNote();
+  const status = Object.hasOwn(EMPTY, fields.status || "") ? fields.status : "pending";
+  const shares = useApi(`/api/admin/social-posts${queryString({ status, page: fields.page })}`), { data } = shares;
+  return (
+    <>
+      <PageHead title="Shared posts" note={data && !data.on ? "Points for posts are switched off in Settings." : "Guests earn points when they post about you."} />
+      <div className="space-y-5">
+        <Tabs label="Show" value={status} onChange={(s) => set({ status: s, page: "" })}
+          items={[{ id: "pending", label: "Waiting", count: data?.counts.pending }, { id: "approved", label: "Approved" }, { id: "rejected", label: "Declined" }]} />
+        <Loaded of={shares}>
+          {(d) => (
+            <>
+              <Card flush>
+                <Table label="Shared posts" rows={d.rows} onOpen={setPost} empty={<Empty title={EMPTY[d.status][0]}>{EMPTY[d.status][1]}</Empty>}
+                  columns={[
+                    { key: "name", label: "Guest", cell: (r) => <Person name={r.name} note={r.site} /> },
+                    { key: "note", label: d.status === "rejected" ? "Reason" : "Note", className: "max-w-md", cell: (r) => <span className="line-clamp-2 text-muted">{d.status === "rejected" ? r.reason : r.note}</span> },
+                    ...(d.status === "approved" ? [{ key: "points", label: "Points", cell: (r) => `+${r.points} points` }] : []),
+                    { key: "at", label: d.status === "pending" ? "Sent" : "Decided", end: true, cell: (r) => <span className="text-[13px] text-muted">{ago(r.decidedAt || r.sentAt)}</span> },
+                  ]} />
+              </Card>
+              <Pages {...d} onChange={(page) => set({ page })} />
+              <Post key={post?.id || "none"} post={post} reward={d.reward} onClose={() => setPost(null)} onDone={(words) => { setPost(null); say(words); shares.reload(); }} />
+            </>
+          )}
+        </Loaded>
+      </div>
+      {note}
+    </>
+  );
+}
+
+export default function SharesPage() {
+  return <Suspense fallback={<Loading />}><Shares /></Suspense>;
 }

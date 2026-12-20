@@ -1,34 +1,31 @@
-import { NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
+import { clientIp, sharedLimit } from "@/lib/rateLimit";
 import { getCurrentTenant } from "@/lib/tenant";
-import { rateLimit, clientIp } from "@/lib/rateLimit";
+import { cleanEmail, passwordProblem, PASSWORD_PROBLEMS } from "@/modules/access/password";
+import { hashSecret } from "@/modules/access/secrets";
+import { AppError, text } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  if (!rateLimit(`register:${clientIp(req)}`, { limit: 5, windowMs: 60_000 }).ok) {
-    return NextResponse.json({ error: "Too many attempts. Please try again shortly." }, { status: 429 });
-  }
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  const { name, email, password } = body || {};
-  if (!email || !password) return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
-  if (String(password).length < 6) return NextResponse.json({ error: "Password must be at least 6 characters." }, { status: 400 });
+const TAKEN = "An account with this email already exists. Please sign in.";
 
+export const POST = api(async (req) => {
   const tenant = await getCurrentTenant();
-  if (!tenant) return NextResponse.json({ error: "No store found." }, { status: 400 });
+  if (!tenant) throw new AppError("This café is unavailable right now.", 403);
+  const body = await readJson(req);
+  const email = cleanEmail(body.email);
+  if (!email) throw new AppError("Enter a valid email address.");
+  const problem = passwordProblem(body.password, { email });
+  if (problem) throw new AppError(PASSWORD_PROBLEMS[problem]);
+  if (!(await sharedLimit(`register:${clientIp(req)}`, { limit: 20, windowMs: 600_000 })).ok) throw new AppError("Too many tries. Please wait a few minutes.", 429);
 
-  const existing = await prisma.user.findFirst({ where: { email: email.toLowerCase(), tenantId: tenant.id } });
-  if (existing) return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
-
-  const hash = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: { name: name || null, email: email.toLowerCase(), password: hash, tenantId: tenant.id, role: "customer" },
-  });
-  return NextResponse.json({ ok: true, id: user.id });
-}
+  if (await prisma.user.findFirst({ where: { email, tenantId: tenant.id }, select: { id: true } })) throw new AppError(TAKEN, 409);
+  try {
+    await prisma.user.create({ data: { tenantId: tenant.id, email, name: text(body.name, 80) || null, password: await hashSecret(body.password), role: "customer" } });
+  } catch (e) {
+    if (e?.code === "P2002") throw new AppError(TAKEN, 409); // the same form sent twice
+    throw e;
+  }
+  return { ok: true };
+});

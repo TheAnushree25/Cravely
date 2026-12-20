@@ -14,14 +14,16 @@ module.exports = {
         "brand-tint": "rgb(var(--brand-tint) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)",
         "accent-tint": "rgb(var(--accent-tint) / <alpha-value>)",
+        error: "rgb(var(--error) / <alpha-value>)",
+        "error-tint": "rgb(var(--error-tint) / <alpha-value>)",
         canvas: "rgb(var(--canvas) / <alpha-value>)",
         ink: "rgb(var(--ink) / <alpha-value>)",
         muted: "rgb(var(--muted) / <alpha-value>)",
         line: "rgb(var(--line) / <alpha-value>)",
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
-        serif: ["var(--font-serif)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "var(--font-sans-more)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "var(--font-serif-more)", "Georgia", "serif"],
       },
       boxShadow: {
         card: "0 1px 2px rgba(16,24,40,.04), 0 10px 30px rgba(16,24,40,.06)",

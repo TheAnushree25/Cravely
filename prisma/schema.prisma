@@ -15,17 +15,22 @@ model Tenant {
   status      String   @default("active") // active | trial | suspended
   plan        String   @default("growth") // starter | growth | enterprise
   // white-label
-  brandHex    String   @default("#3A6B4D")
-  darkHex     String   @default("#244635")
+  brandHex    String   @default("#761631")
+  darkHex     String   @default("#4A0E1F")
   font        String   @default("Inter")
   // ai feature flags
   aiAssistant Boolean  @default(true)
   aiCards     Boolean  @default(true)
   aiUpsell    Boolean  @default(true)
   aiLoyalty   Boolean  @default(false)
+  aiCopyOn    Boolean @default(true) // may the café use AI descriptions
+  aiImagesOn  Boolean @default(true) // may the café use AI pictures
   // store info
   storeName   String?
   address     String?
+  contactPhone String? // shown to guests on the storefront and receipts
+  contactEmail String?
+  theme        String @default("{}") // which of the ready-made looks is used where (modules/branding/variants.js)
   // loyalty
   loyaltyEarnRate Int    @default(10)   // points earned per ₹100 spent
   tiers           String @default("[]") // JSON: [{name,min}]
@@ -50,10 +55,24 @@ model Tenant {
   invoiceSeq    Int     @default(0)   // last issued number (atomic increment)
   invoiceYear   Int     @default(0)   // year of the sequence; 0 = legacy (adopt current year, keep seq)
   kotAutoPrint  Boolean @default(true)
+  dineInOn      Boolean @default(true) // guests can order to a table
+  pickupOn      Boolean @default(true) // guests can order to collect
+  qrOn          Boolean @default(true) // table codes can be scanned
+  settingsRev   Int @default(0) // goes up with every settings save, so a stale form can't undo a newer one
   // Food intelligence + diner experience
   fssaiLicense  String?               // shown on the storefront trust panel
   shareEnabled  Boolean @default(true)  // share-to-earn (social post rewards)
   sharePoints   Int     @default(50)    // points per approved social post
+  // Ordering rules
+  appRewardPct       Int     @default(5)    // % off on app orders only; counter bills never get it
+  cartMaxQty         Int     @default(10)   // most of one item and size in a bag (hard cap 20)
+  cashierDiscountMax Int     @default(10)   // % a cashier may give before a manager PIN is needed
+  // Guest promises
+  promiseOn      Boolean @default(true)   // late orders pay the guest back in points by themselves
+  promisePoints  Int     @default(20)
+  handbackPoints Int     @default(25)     // thanks for giving a table back while people are waiting
+  tasteOn        Boolean @default(true)   // one-tap verdicts that become barista notes next time
+  onboardedAt DateTime?                   // first time the café finished its setup (trial funnel)
   createdAt   DateTime @default(now())
 
   categories Category[]
@@ -68,18 +87,272 @@ model Tenant {
   campaigns  Campaign[]
   messages   Message[]
   socialPosts SocialPost[]
+  branches    Branch[]
+  bookings    Booking[]
+  visits      Visit[]
+  waitlist    WaitEntry[]
+  activity    ActivityLog[]
+  shifts      TillShift[]
+  dayCloses   DayClose[]
+  tastes      TasteNote[]
+  tickets     Ticket[]
+  subscription Subscription?
+  invoices    PlatformInvoice[]
+  revenueMoves RevenueMove[]
+  carts       Cart[]
+  quotes      Quote[]
+  bindings    TableBinding[]
+  grants      OrderGrant[]
+  mutations   MutationKey[]
+  outbox      OutboxEvent[]
+  switches    ReleaseSwitch[]
+}
+
+// One outlet of a café. Opening hours, ordering status, booking rules, the floor
+// plan and the order number sequence all belong to a branch, never to the chain.
+model Branch {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  name          String
+  code          String                      // short code that starts every order number, e.g. "IND"
+  address       String   @default("")
+  phone         String   @default("")
+  status        String   @default("open")   // open | paused | closed
+  pausedUntil   DateTime?                   // a pause that ends by itself; null = until switched on
+  hours         String   @default("[]")     // JSON, 7 rows from Sunday: [{open,close,closed}] in IST
+  enforceHours  Boolean  @default(false)    // refuse app orders outside opening hours
+  dineInOn      Boolean @default(true)
+  pickupOn      Boolean @default(true)
+  printPrefs    String @default("{}")
+  settingsRev   Int @default(0)
+  gstin         String?                     // falls back to the café's own GSTIN
+  receiptFooter String   @default("")
+  orderPrefix   String?                     // replaces the code in order numbers when set
+  orderSeq      Int      @default(0)
+  // Booking rules
+  bookingOn     Boolean  @default(true)
+  slotMinutes   Int      @default(30)
+  bufferMinutes Int      @default(10)       // wiping-down time between two parties
+  holdMinutes   Int      @default(15)       // how long a booked table waits before it is released
+  advanceDays   Int      @default(14)
+  leadMinutes   Int      @default(20)
+  maxParty      Int      @default(10)
+  walkInPct     Int      @default(20)       // share of tables never given to online bookings
+  stayRules     String   @default("[]")     // JSON [{upTo,minutes}]; empty = built-in defaults
+  // Fair table time
+  fairOn        Boolean  @default(true)
+  fairBaseMins  Int      @default(45)
+  fairPer100    Int      @default(15)       // minutes added for every ₹100 spent per person
+  fairMaxMins   Int      @default(240)
+  // Kitchen
+  hands         Int      @default(3)        // orders the team can make side by side
+  handoffMins   Int      @default(2)        // dine-in table service after kitchen ready
+  etaUncertaintyMins Int @default(2)
+  archived      Boolean  @default(false)
+  invoicePrefix String?
+  invoiceSeq    Int      @default(0)
+  invoiceYear   Int      @default(0)
+  // Floor plan
+  floorW        Int      @default(24)
+  floorH        Int      @default(16)
+  fixtures      String   @default("[]")     // JSON decorations: [{kind:"counter|door|window|plant|wall",x,y,w,h}]
+  rev           Int      @default(0)        // goes up on every live change, so screens can ask "anything new?"
+  sort          Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  tables     Table[]
+  orders     Order[]
+  bookings   Booking[]
+  visits     Visit[]
+  waitlist   WaitEntry[]
+  allotments Allotment[]
+  staff      StaffBranch[]
+  items      BranchItem[]
+  shifts     TillShift[]
+  dayCloses  DayClose[]
+  bindings   TableBinding[]
+  carts      Cart[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, sort])
 }
 
 model Table {
   id        String   @id @default(cuid())
   tenantId  String?
   tenant    Tenant?  @relation(fields: [tenantId], references: [id])
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
   label     String
-  active    Boolean  @default(true)
+  active    Boolean  @default(true)          // false whenever status is out_of_service
+  status    String   @default("open")        // open | out_of_service (who sits here comes from Allotment)
+  seats     Int      @default(2)
+  zone      String   @default("")            // "Window side", "Terrace"…
+  shape     String   @default("square")      // round | square | long | sofa | bar
+  x         Int      @default(0)             // position on the floor grid; 0,0 + w 0 = not placed yet
+  y         Int      @default(0)
+  w         Int      @default(0)
+  h         Int      @default(0)
+  traits    String   @default("[]")          // JSON: socket | quiet | window | sofa | outdoor | stepfree | buzz
+  seatTraits String  @default("{}")          // JSON {"3":["socket"]} for single chairs at a shared table
+  shared    Boolean  @default(false)         // communal table: chairs are given out one by one
+  joinGroup String?                          // tables with the same letter can be pushed together
+  bookable  Boolean  @default(true)
+  sort      Int      @default(0)
+  qrCode    String?  @unique
+  qrVersion Int      @default(1)
+  bindingEpoch Int   @default(0)
+  legacyQrAllowed Boolean @default(true)
+  rotatedAt DateTime?
   createdAt DateTime @default(now())
   orders    Order[]
+  allotments Allotment[]
+  bindings  TableBinding[]
 
   @@index([tenantId])
+  @@index([branchId])
+  @@index([qrCode])
+}
+
+// A table (or some chairs at it) taken for a stretch of time, by a booking or by
+// guests already sitting there. The single source of truth for "is it free?".
+// Every write happens under a lock on the branch, so two people can't take one seat.
+model Allotment {
+  id        String    @id @default(cuid())
+  tenantId  String
+  branchId  String
+  branch    Branch    @relation(fields: [branchId], references: [id])
+  tableId   String
+  table     Table     @relation(fields: [tableId], references: [id])
+  seatNos   String    @default("[]")         // chair numbers at a shared table; empty = the whole table
+  bookingId String?
+  booking   Booking?  @relation(fields: [bookingId], references: [id])
+  visitId   String?
+  visit     Visit?    @relation(fields: [visitId], references: [id])
+  startAt   DateTime
+  endAt     DateTime                         // for seated guests: when we expect them to leave
+  state     String    @default("held")       // held | booked | seated | done | released
+  expiresAt DateTime?                        // a hold that nobody confirmed frees itself
+  createdAt DateTime  @default(now())
+
+  @@index([branchId, state, startAt])
+  @@index([tableId, state])
+  @@index([bookingId])
+  @@index([visitId])
+}
+
+model Booking {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  code        String                          // what the guest says at the door, e.g. "K7QFM"
+  token       String   @unique                // the guest's private link
+  userId      String?
+  name        String   @default("")
+  phone       String   @default("")
+  party       Int
+  startAt     DateTime
+  endAt       DateTime
+  purpose     String   @default("catchup")    // work | catchup | date | solo | family | meeting
+  wants       String   @default("[]")         // JSON seat traits asked for
+  note        String   @default("")
+  source      String   @default("online")     // online | staff
+  status      String   @default("held")       // held | booked | seated | completed | cancelled | no_show | expired
+  holdUntil   DateTime?                       // held: when the hold lapses; booked: when we stop waiting
+  etaAt       DateTime?                       // the guest's own arrival time, from "on my way" or "running late"
+  onWayAt     DateTime?
+  seatedAt    DateTime?
+  endedAt     DateTime?
+  cancelledAt DateTime?
+  cancelReason String?
+  remindedAt  DateTime?
+  createdBy   String?                         // staff user id for phone bookings
+  createdAt   DateTime @default(now())
+  allotments  Allotment[]
+  visit       Visit?
+  orders      Order[]
+
+  @@index([tenantId, startAt])
+  @@index([branchId, startAt])
+  @@index([phone])
+  @@index([userId])
+}
+
+// Guests at a table, from sitting down to leaving. Also the table's running tab.
+model Visit {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  token       String   @unique                // held by every phone that scanned this table
+  bookingId   String?  @unique
+  booking     Booking? @relation(fields: [bookingId], references: [id])
+  userId      String?
+  name        String   @default("")
+  phone       String   @default("")
+  party       Int      @default(1)
+  purpose     String   @default("catchup")
+  wants       String   @default("[]")         // JSON traits they asked for and don't have yet
+  source      String   @default("walkin")     // walkin | booking | qr | waitlist
+  seatedAt    DateTime @default(now())
+  leftAt      DateTime?
+  endReason   String?                         // staff | guest | handback | auto
+  devices     Int      @default(1)
+  moves       Int      @default(0)
+  handback    Int      @default(0)            // points given for handing the table back
+  allotments  Allotment[]
+  orders      Order[]
+  offers      SeatOffer[]
+
+  @@index([branchId, leftAt])
+  @@index([tenantId, seatedAt])
+}
+
+// "A table with a socket just opened up": one guest at a time, and only for a few minutes.
+model SeatOffer {
+  id        String    @id @default(cuid())
+  branchId  String
+  tableId   String
+  seatNos   String    @default("[]")
+  visitId   String
+  visit     Visit     @relation(fields: [visitId], references: [id])
+  gains     String    @default("[]")          // JSON traits the guest would gain
+  state     String    @default("offered")     // offered | accepted | declined | expired
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([visitId, state])
+  @@index([branchId, state])
+}
+
+model WaitEntry {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  token      String   @unique
+  userId     String?
+  name       String
+  phone      String   @default("")
+  party      Int
+  purpose    String   @default("catchup")
+  wants      String   @default("[]")
+  source     String   @default("online")     // online | staff
+  status     String   @default("waiting")    // waiting | called | seated | left | missed
+  quotedMins Int      @default(0)            // what we told them, so the promise can be checked later
+  tableId    String?                         // table they are called to
+  seatNos    String   @default("[]")
+  createdAt  DateTime @default(now())
+  calledAt   DateTime?
+  callUntil  DateTime?
+  closedAt   DateTime?
+
+  @@index([branchId, status, createdAt])
 }
 
 model Feedback {
@@ -87,13 +360,18 @@ model Feedback {
   tenantId  String?
   tenant    Tenant?  @relation(fields: [tenantId], references: [id])
   userId    String?
-  orderId   String?
+  orderId   String? @unique
   name      String?
   rating    Int
   comment   String?
+  branchId  String?
+  reply     String?                          // what the café wrote back
+  repliedAt DateTime?
+  repliedBy String?
   createdAt DateTime @default(now())
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
 }
 
 model Reward {
@@ -104,6 +382,7 @@ model Reward {
   type      String   @default("discount") // discount | freeItem
   cost      Int      // points required to redeem
   amount    Int      @default(0)          // ₹ off (discount type)
+  amountPaise Int?
   itemId    String?                        // free item (freeItem type)
   itemName  String?
   active    Boolean  @default(true)
@@ -132,6 +411,7 @@ model Item {
   category    Category    @relation(fields: [categoryId], references: [id])
   name        String
   price       Int
+  pricePaise  Int?
   img         String
   desc        String
   veg         Boolean     @default(true)
@@ -153,9 +433,32 @@ model Item {
   stockQty    Int?                       // merch stock; null = untracked
   live        Boolean     @default(true)
   sort        Int         @default(0)
+  prepMins    Int?                       // the café's own estimate; null = guessed from the category
+  prepLearned Float?                     // what the kitchen's real timings say
+  prepSamples Int         @default(0)    // how many timings that is based on
   orderItems  OrderItem[]
+  branchItems BranchItem[]
+  tastes      TasteNote[]
 
   @@index([tenantId])
+}
+
+// What one branch can sell right now. No row means it is available at the menu price.
+model BranchItem {
+  branchId      String
+  branch        Branch    @relation(fields: [branchId], references: [id])
+  itemId        String
+  item          Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  available     Boolean   @default(true)
+  listed        Boolean @default(true) // sold at this outlet at all; `available` is only for today
+  backAt        DateTime?                  // sold out until then; null while sold out = until switched on
+  priceOverride Int?                       // ₹; sizes move by the same difference
+  priceOverridePaise Int?
+  updatedBy     String?
+  updatedAt     DateTime  @default(now()) @updatedAt
+
+  @@id([branchId, itemId])
+  @@index([available, backAt])
 }
 
 model User {
@@ -165,10 +468,11 @@ model User {
   name      String?
   email     String
   password  String
-  role      String   @default("customer") // superadmin | owner | staff | customer
+  role      String   @default("customer") // superadmin | owner | manager | cashier | customer (older rows: staff = manager, admin = owner)
   points    Int      @default(0)          // real accounts start at 0; seed sets demo balances explicitly
   phone     String?
   phoneVerified Boolean @default(false) // set by OTP login; POS phone-lookup trusts verified first
+  emailVerifiedAt DateTime? // set when Google vouched for the address
   guest     Boolean  @default(false)    // guest checkout account (no password); claimed on first OTP login
   otpHash   String?                     // bcrypt of the active OTP (never the code itself)
   otpExpires DateTime?
@@ -176,13 +480,50 @@ model User {
   waOptIn   Boolean  @default(true) // WhatsApp marketing consent
   inviteToken   String?   @unique
   inviteExpires DateTime?
+  // Team accounts
+  staffStatus   String    @default("active") // active | invited | on_leave | disabled
+  platformRole  String?                      // superadmins only: owner | ops | support | finance | readonly
+  pinHash       String?                      // a manager's PIN, typed on a cashier's screen to approve
+  sessionEpoch  Int       @default(0)        // goes up to sign this person out everywhere
+  profileRev    Int @default(0)
+  failedLogins  Int       @default(0)
+  lockedUntil   DateTime?
+  lastSeenAt    DateTime?
   createdAt DateTime @default(now())
   orders    Order[]
   socialPosts SocialPost[]
+  branches  StaffBranch[]
+  tastes    TasteNote[]
 
   @@unique([tenantId, email])
   @@unique([tenantId, phone]) // one account per phone per café — prevents the guest-order duplicate-user race
   @@index([tenantId])
+  @@index([tenantId, role])
+}
+
+// Which outlets a manager or cashier works at. No rows means no access, never all.
+model StaffBranch {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
+}
+
+// One-time links: staff invites. Only the SHA-256 of the link's secret is stored.
+model StaffInvite {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime? // a newer link was made, or the person was let go
+  createdBy String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // Share-to-earn: a diner submits a social post (Instagram/Snapchat/anything) for
@@ -201,6 +542,7 @@ model SocialPost {
   createdAt DateTime @default(now())
   decidedAt DateTime?
   decidedBy String?                      // staff email
+  reviewNote String @default("") // what the café told the guest
   @@index([tenantId, status])
   @@index([userId])
 }
@@ -236,13 +578,73 @@ model Order {
   tableId      String?
   tableLabel   String?
   table        Table?      @relation(fields: [tableId], references: [id])
-  status       String      @default("preparing")
+  status       String      @default("placed") // scheduled | placed | preparing | ready | completed | cancelled
+  branchId     String?
+  branch       Branch?     @relation(fields: [branchId], references: [id])
+  orderNo      String?                       // "IND-0042", what staff call out
+  visitId      String?
+  visit        Visit?      @relation(fields: [visitId], references: [id])
+  bookingId    String?
+  booking      Booking?    @relation(fields: [bookingId], references: [id])
+  trackToken   String?                       // lets a guest follow the order without an account
+  kitchenNote  String      @default("")
+  // The order's clock
+  promisedAt   DateTime?                     // the time we told the guest
+  dueAt        DateTime?                     // pre-orders: when the guest sits down
+  preparingAt  DateTime?
+  readyAt      DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+  promiseKept  Boolean?                      // decided once, when the order is ready
+  latePoints   Int         @default(0)       // points given because we were late
+  pointsEarned Int         @default(0)       // so a cancelled order can take them back
+  // Till
+  voidedAt     DateTime?
+  voidReason   String?
+  voidedBy     String?
+  approvedBy   String?                       // manager whose PIN allowed a discount or a void
+  manualDiscountPct Int    @default(0)
+  refundState  String?                       // due | under_review | done
+  refundRef    String?
+  refundAmount Int?
+  refundAt     DateTime?
+  version      Int         @default(1)
+  paidAt       DateTime?
+  shiftId      String? // the till shift the money was taken in
+  pricingVersion String    @default("atlas-v1")
+  subtotalPaise Int?
+  taxPaise     Int?
+  rewardPaise  Int?
+  discountPaise Int?
+  loyaltyDiscountPaise Int?
+  totalPaise   Int?
+  cgstPaise    Int?
+  sgstPaise    Int?
+  etaLowAt     DateTime?
+  etaHighAt    DateTime?
+  etaUpdatedAt DateTime?
+  etaSource    String?
+  etaOverrideUntil DateTime?
   createdAt    DateTime    @default(now())
   items        OrderItem[]
+  events       OrderEvent[]
+  grants       OrderGrant[]
+  payments     PaymentAttempt[]
+  reservations OrderReservation[]
 
   @@index([tenantId])
   @@index([userId])
   @@index([razorpayOrderId])
+  @@index([branchId, status, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, paidAt])
+  @@index([visitId])
+  @@index([bookingId])
+  @@index([tenantId, orderNo])
+  @@index([trackToken])                       // an index, not @unique: a new unique rule would stop `db push` on a live database
+  @@index([userId, createdAt])
+  @@index([shiftId])
 }
 
 model OrderItem {
@@ -256,6 +658,118 @@ model OrderItem {
   milk    String?
   unit    Int
   qty     Int
+  note    String  @default("")   // for the barista; taste memory fills it in
+  caffeine Int?                  // mg per cup when it was ordered, so later menu edits don't rewrite history
+  doneAt  DateTime?              // ticked off on the kitchen board
+  prepSecondsSnapshot Int?
+  unitPaise Int?
+
+  @@index([orderId])
+}
+
+// One tap after a drink: "just right", "too sweet"… The latest one per guest and
+// item becomes a note for the barista next time.
+model TasteNote {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  branchId    String?
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  itemId      String
+  item        Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  orderItemId String   @unique
+  verdict     String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([userId, itemId, createdAt])
+  @@index([branchId, createdAt])
+}
+
+// Cash drawer from opening to counting. One open shift per branch.
+model TillShift {
+  id           String    @id @default(cuid())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch    @relation(fields: [branchId], references: [id])
+  openedAt     DateTime  @default(now())
+  openedById   String
+  openedByName String
+  openingFloat Int
+  openingFloatPaise Int?
+  closedAt     DateTime?
+  closedById   String?
+  closedByName String?
+  cashSales    Int?                          // paid cash bills inside the shift, saved at closing
+  expectedCash Int?
+  countedCash  Int?
+  variance     Int?
+  note         String    @default("")
+  adjustments  TillAdjustment[]
+
+  @@index([branchId, closedAt])
+}
+
+model DayClose {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id])
+  date         String                        // IST day, YYYY-MM-DD
+  summary      String                        // JSON, exactly as it stood when the day was closed
+  closedById   String
+  closedByName String
+  createdAt    DateTime @default(now())
+
+  @@unique([branchId, date])
+  @@index([tenantId, date])
+}
+
+// Money that moved outside a sale: cash put in or taken out of the drawer, and anything
+// put right after the day was already closed. Never edited, only added to.
+model TillAdjustment {
+  id           String     @id @default(cuid())
+  tenantId     String
+  branchId     String
+  shiftId      String?
+  shift        TillShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  orderId      String?
+  date         String // the India date it is counted on
+  kind         String // cash_in | cash_out | void | refund
+  method       String     @default("cash")
+  amountPaise  Int // money in is positive, money out is negative
+  reason       String
+  actorId      String
+  actorName    String
+  approverId   String?
+  approverName String?
+  createdAt    DateTime   @default(now())
+
+  @@index([branchId, date])
+  @@index([shiftId])
+  @@index([orderId])
+}
+
+// What happened in a café and who did it. Names are copied in, so a person who
+// leaves or is renamed doesn't change the past.
+model ActivityLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  branchId  String?
+  actorId   String?
+  actorName String
+  actorRole String
+  action    String
+  target    String   @default("")
+  meta      String   @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, action, createdAt])
 }
 
 model Discount {
@@ -297,6 +811,7 @@ model Campaign {
   status    String   @default("draft") // draft | sent
   audience  Int      @default(0)
   sentCount Int      @default(0)
+  requestKey String? @unique
   createdAt DateTime @default(now())
   messages  Message[]
 
@@ -322,6 +837,7 @@ model Message {
 
   @@index([tenantId])
   @@index([campaignId])
+  @@index([tenantId, createdAt])
 }
 
 model AuditLog {
@@ -331,10 +847,14 @@ model AuditLog {
   actorRole  String?
   action     String
   target     String?
+  tenantId   String? // the café the change was about, when there is one
+  requestId  String?
   meta       String?  // JSON
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+  @@index([tenantId, createdAt])
+  @@index([action, createdAt])
 }
 
 
@@ -350,4 +870,527 @@ model PitchDeck {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Platform business: plans, billing, leads, support, announcements
+// ---------------------------------------------------------------------------
+
+model Plan {
+  code        String  @id                    // starter | growth | enterprise
+  name        String
+  price       Int                            // ₹ a month
+  pricePaise  Int?
+  annualPrice Int? // whole year, whole rupees; empty = twelve months
+  blurb       String  @default("")
+  maxBranches Int?                           // null = no limit
+  maxStaff    Int?
+  addOns      String @default("[]") // [{key,name,price}] per month
+  version     Int @default(1)
+  features    String  @default("[]")         // JSON feature keys
+  active      Boolean @default(true)
+  sort        Int     @default(0)
+}
+
+model Subscription {
+  id          String    @id @default(cuid())
+  tenantId    String    @unique
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  planCode    String
+  status      String    @default("active")   // trialing | active | past_due | cancelled
+  price       Int                            // ₹ a month agreed with this café
+  pricePaise  Int?
+  cycle       String @default("monthly") // monthly | annual
+  addOns      String @default("[]")
+  version     Int @default(1)
+  startedAt   DateTime  @default(now())
+  trialEndsAt DateTime?
+  renewsAt    DateTime?
+  cancelledAt DateTime?
+  updatedAt   DateTime  @default(now()) @updatedAt
+}
+
+// Every change of a plan's price or limits, with who made it and from when it counts.
+// Cafés already on the plan keep their own agreed price until someone moves them.
+model PlanRevision {
+  id          String   @id @default(cuid())
+  planCode    String
+  version     Int
+  price       Int
+  annualPrice Int?
+  maxBranches Int?
+  maxStaff    Int?
+  features    String   @default("[]")
+  addOns      String   @default("[]")
+  note        String   @default("")
+  effectiveAt DateTime @default(now())
+  createdBy   String
+  createdAt   DateTime @default(now())
+
+  @@unique([planCode, version])
+}
+
+// Append-only. Monthly recurring revenue on any day is the sum of every move up to it.
+model RevenueMove {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  kind      String                           // new | expansion | reactivation | contraction | churn
+  delta     Int                              // ₹ a month, signed
+  planCode  String
+  sourceKey String? @unique // what caused it, so one event is never counted twice
+  at        DateTime @default(now())
+
+  @@index([at])
+  @@index([tenantId, at])
+}
+
+model PlatformInvoice {
+  id          String    @id @default(cuid())
+  no          String    @unique              // CRV-2026-0007
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  planCode    String
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Int
+  tax         Int
+  total       Int
+  paid        Int       @default(0)
+  amountPaise Int?
+  taxPaise    Int?
+  totalPaise  Int?
+  paidPaise   Int?
+  billTo      String    @default("")
+  issuer      String    @default("")
+  instructions String   @default("")
+  status      String    @default("open")     // open | paid | void
+  issuedAt    DateTime  @default(now())
+  dueAt       DateTime
+  voidedAt    DateTime?
+  voidReason  String?
+  payments    PlatformPayment[]
+
+  @@index([tenantId, issuedAt])
+  @@index([status, dueAt])
+}
+
+model PlatformPayment {
+  id         String          @id @default(cuid())
+  invoiceId  String
+  invoice    PlatformInvoice @relation(fields: [invoiceId], references: [id])
+  amount     Int
+  amountPaise Int?
+  method     String                          // bank | upi | card | cash | other
+  reference  String          @default("")
+  paidAt     DateTime        @default(now())
+  recordedBy String
+  actorRole  String @default("")
+  idempotencyKey String?
+
+  @@index([invoiceId])
+}
+
+model Lead {
+  id         String    @id @default(cuid())
+  cafe       String
+  name       String
+  email      String    @default("")
+  phone      String    @default("")
+  city       String    @default("")
+  source     String    @default("website")   // website | referral | walk-in | event | other
+  sourceRef  String? @unique // where an imported enquiry came from
+  stage      String    @default("enquiry")   // enquiry | demo | trial | won | lost
+  assigneeId String?
+  assignee   String?                         // name, copied
+  nextStep   String    @default("")
+  remindAt   DateTime?
+  lostReason String?
+  message    String    @default("")
+  tenantId   String?
+  version    Int       @default(1)
+  consent    String    @default("")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+  notes      LeadNote[]
+
+  @@index([stage, updatedAt])
+  @@index([remindAt])
+}
+
+model LeadNote {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author    String
+  authorId  String?
+  kind      String @default("note") // note | stage | assign | next | system
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+}
+
+model Ticket {
+  id         String    @id @default(cuid())
+  no         Int       @unique @default(autoincrement())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  subject    String
+  priority   String    @default("medium")    // critical | high | medium | low
+  status     String    @default("open")      // open | awaiting_cafe | closed
+  openedBy   String
+  assigneeId String?
+  assignee   String?
+  dueAt      DateTime
+  version    Int       @default(1)           // a save that started from an older version is refused
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+  closedAt   DateTime?
+  messages   TicketMessage[]
+
+  @@index([status, dueAt])
+  @@index([tenantId, createdAt])
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author    String
+  authorId  String?
+  side      String                           // cafe | platform
+  kind      String @default("message") // message | event
+  internal  Boolean  @default(false)         // platform-only note, never sent to the café
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model Announcement {
+  id          String    @id @default(cuid())
+  title       String
+  body        String
+  audience    String    @default("all")      // all | plan:growth | status:trialing …
+  scheduledAt DateTime?                      // null = straight away
+  cancelledAt DateTime?
+  cancelledBy String?
+  createdBy   String
+  reachUsers  Int @default(0)
+  reachCafes  Int @default(0)
+  requestId   String? @unique
+  createdAt   DateTime  @default(now())
+  receipts    AnnouncementReceipt[]
+  targets     AnnouncementTarget[]
+
+  @@index([scheduledAt])
+}
+
+model AnnouncementReceipt {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  seenAt         DateTime     @default(now())
+  ackAt          DateTime?
+  dismissedAt    DateTime?
+
+  @@id([announcementId, userId])
+}
+
+// Exactly who an announcement goes to, written down when it is published. Someone
+// hired later, or a café that changes plan, never joins an old audience by accident.
+model AnnouncementTarget {
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  tenantId       String
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedBy String?
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Background work and incoming webhooks, so the health page shows facts.
+model JobRun {
+  id        String   @id @default(cuid())
+  name      String                           // nudges | sweep | razorpay.webhook
+  ok        Boolean  @default(true)
+  tenantId  String?
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+  @@index([tenantId, createdAt])
+}
+
+model TableBinding {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch    @relation(fields: [branchId], references: [id])
+  tableId        String
+  table          Table     @relation(fields: [tableId], references: [id])
+  qrVersion      Int
+  bindingEpoch   Int
+  contextVersion Int       @default(1)
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@index([tableId, revokedAt])
+}
+
+model Cart {
+  id         String     @id @default(cuid())
+  tenantId   String
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  branchId   String
+  branch     Branch     @relation(fields: [branchId], references: [id])
+  deviceKey  String
+  userId     String?
+  version    Int        @default(1)
+  fulfilment String     @default("dinein")
+  note       String     @default("")
+  updatedAt  DateTime   @default(now()) @updatedAt
+  createdAt  DateTime   @default(now())
+  lines      CartLine[]
+
+  @@unique([tenantId, branchId, deviceKey])
+  @@index([userId])
+}
+
+model CartLine {
+  id     String @id @default(cuid())
+  cartId String
+  cart   Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  itemId String
+  size   String @default("Regular")
+  milk   String @default("")
+  qty    Int
+  note   String @default("")
+
+  @@unique([cartId, itemId, size, milk])
+}
+
+model Quote {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  branchId       String
+  cartId         String
+  cartVersion    Int
+  actorKey       String
+  payload        String
+  totalPaise     Int
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, expiresAt])
+}
+
+model MutationKey {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id])
+  scope       String
+  actorKey    String
+  operation   String
+  key         String
+  fingerprint String
+  outcome     String   @default("")
+  createdAt   DateTime @default(now())
+  expiresAt   DateTime
+
+  @@unique([scope, actorKey, operation, key])
+  @@index([expiresAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  tenantId    String?
+  tenant      Tenant?   @relation(fields: [tenantId], references: [id])
+  cause       String    @unique
+  type        String
+  payload     String    @default("{}")
+  attempts    Int       @default(0)
+  leaseUntil  DateTime?
+  nextRunAt   DateTime  @default(now())
+  completedAt DateTime?
+  failedAt    DateTime? // gave up after too many tries; a person has to look at it
+  lastError   String    @default("")
+  createdAt   DateTime  @default(now())
+
+  @@index([completedAt, nextRunAt])
+}
+
+model PaymentAttempt {
+  id              String   @id @default(cuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tenantId        String
+  provider        String   @default("razorpay")
+  providerOrderId String?
+  amountPaise     Int
+  status          String   @default("pending")
+  providerPaymentId String?
+  capturedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  @@index([orderId, status])
+  @@index([providerOrderId])
+}
+
+model PaymentEvent {
+  id         String   @id @default(cuid())
+  tenantId   String?
+  provider   String
+  eventId    String
+  orderId    String?
+  payloadRef String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@unique([provider, eventId])
+}
+
+model OrderReservation {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind      String
+  ref       String
+  qty       Int      @default(0)
+  state     String   @default("held")
+  createdAt DateTime @default(now())
+
+  @@index([orderId, state])
+}
+
+model OrderGrant {
+  id         String    @id @default(cuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  orderId    String
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tokenHash  String
+  purpose    String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tokenHash, purpose])
+  @@index([orderId, purpose])
+}
+
+model OrderEvent {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  version       Int
+  tenantId      String
+  branchId      String?
+  type          String
+  occurredAt    DateTime @default(now())
+  actorId       String?
+  publicPayload String   @default("{}")
+
+  @@unique([orderId, version])
+  @@index([tenantId, occurredAt])
+}
+
+model TrackChallenge {
+  id         String    @id @default(cuid())
+  tenantId   String
+  phone      String
+  orderNo    String    @default("")
+  codeHash   String
+  purpose    String    @default("track")
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, phone, expiresAt])
+}
+
+model PointsEntry {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  orderId   String?
+  delta     Int
+  reason    String
+  actorId   String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, userId, createdAt])
+}
+
+model ReleaseSwitch {
+  id        String   @id @default(cuid())
+  tenantId  String?
+  tenant    Tenant?  @relation(fields: [tenantId], references: [id])
+  branchId  String?
+  key       String
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, branchId, key])
+}
+
+model TenantRollup {
+  id         String   @id @default(cuid())
+  tenantId   String
+  date       String
+  gmvPaise   Int      @default(0)
+  orders     Int      @default(0)
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@unique([tenantId, date])
+}
+
+model HealthProbe {
+  id        String   @id @default(cuid())
+  name      String
+  ok        Boolean
+  detail    String   @default("")
+  ms        Int @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+}
+
+model ImportPreview {
+  id         String   @id @default(cuid())
+  tenantId   String
+  actorId    String
+  digest     String
+  mapping    String
+  payload    String
+  outcome    String @default("") // what the import did, so a repeated click gets the same answer
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+}
+
+// Counts how often something happened in a window of time, shared by every copy of the
+// app: sign-in attempts, text codes, invitations, PIN checks.
+model RateWindow {
+  key     String @id
+  count   Int    @default(0)
+  resetMs BigInt
+
+  @@index([resetMs])
 }

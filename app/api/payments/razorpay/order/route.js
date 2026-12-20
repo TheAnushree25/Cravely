@@ -1,47 +1,36 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { createOrder } from "@/lib/orders";
-import { createRazorpayOrder, isPaymentsConfigured, publicKeyId } from "@/lib/payments";
+import { isPaymentsConfigured } from "@/lib/payments";
+import { getCurrentTenant } from "@/lib/tenant";
+import { currentDiner } from "@/modules/access/guard";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { openBag } from "@/modules/orders/checkout";
+import { placeOrder } from "@/modules/orders/place";
+import { startPayment } from "@/modules/payments/service";
+import { AppError, notFound } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
+import { issueOrderGrants, persistGrantCookie } from "@/modules/tracking/access";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!isPaymentsConfigured()) return NextResponse.json({ error: "Payments not configured" }, { status: 503 });
-
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+// Opens an online payment: for the bag just reviewed (`quoteId`), or again for an order that
+// wasn't paid the first time (`resumeId`).
+export const POST = api(async (req) => {
+  assertSameOrigin(req);
+  if (!isPaymentsConfigured()) throw new AppError("Paying online isn't possible here yet. Please pay at the counter.", 503);
+  const body = await readJson(req);
+  let order;
+  if (body.resumeId) {
+    const tenant = await getCurrentTenant();
+    const diner = tenant && (await currentDiner(tenant.id));
+    if (!diner) throw new AppError("Please sign in.", 401);
+    order = await prisma.order.findFirst({ where: { id: String(body.resumeId), tenantId: tenant.id, userId: diner.id, payment: "online" } });
+    if (!order) throw notFound("That order");
+  } else {
+    const { tenant, diner, cart, binding } = await openBag(body.bag);
+    if (!diner) throw new AppError("Please sign in to pay online.", 401);
+    ({ order } = await placeOrder({ tenant, actor: diner, binding, cart, quoteId: body.quoteId, payment: "online", guest: false, key: req.headers.get("idempotency-key") }));
+    await persistGrantCookie(await issueOrderGrants({ tenantId: tenant.id, orderId: order.id }));
   }
-
-  // Create the local order first (pending). Its server-computed total IS the
-  // charge amount — so the gateway can never be asked for a different figure.
-  const result = await createOrder(session, body, { paymentStatus: "pending" });
-  if (result.error) return NextResponse.json({ error: result.error }, { status: result.status || 400 });
-  const { order } = result;
-
-  try {
-    const rzp = await createRazorpayOrder({
-      amount: order.total * 100, // paise
-      currency: "INR",
-      receipt: order.id,
-      notes: { orderId: order.id, tenantId: order.tenantId || "" },
-    });
-    await prisma.order.update({ where: { id: order.id }, data: { razorpayOrderId: rzp.id } });
-    return NextResponse.json({
-      keyId: publicKeyId(),
-      razorpayOrderId: rzp.id,
-      amount: rzp.amount,
-      currency: rzp.currency,
-      orderId: order.id,
-    });
-  } catch {
-    await prisma.order.update({ where: { id: order.id }, data: { paymentStatus: "failed" } }).catch(() => {});
-    return NextResponse.json({ error: "Could not start payment. Please try again." }, { status: 502 });
-  }
-}
+  if (order.paymentStatus === "paid") return { orderId: order.id, paid: true };
+  return startPayment(order);
+});

@@ -1,18 +1,13 @@
-import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { getCurrentTenant } from "@/lib/tenant";
+import { clientIp } from "@/lib/rateLimit";
+import { requireServingTenant } from "@/lib/tenant";
+import { checkOffer } from "@/modules/marketing/offers";
+import { AppError } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  let code = "";
-  try {
-    code = String((await req.json())?.code || "").toUpperCase().replace(/\s+/g, "");
-  } catch {}
-  if (!code) return NextResponse.json({ valid: false });
-
-  const tenant = await getCurrentTenant();
-  const d = tenant ? await prisma.discount.findFirst({ where: { code, tenantId: tenant.id, active: true } }) : null;
-  if (!d) return NextResponse.json({ valid: false });
-  return NextResponse.json({ valid: true, code: d.code, percent: d.percent });
-}
+export const POST = api(async (req) => {
+  const { code } = await readJson(req);
+  const cafe = await requireServingTenant().catch((e) => { throw e.status === 404 ? new AppError(e.message, 404) : e; });
+  return checkOffer({ tenantId: cafe.id, ip: clientIp(req), code });
+});

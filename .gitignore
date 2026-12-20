@@ -27,3 +27,9 @@ yarn-debug.log*
 yarn-error.log*
 .vercel
 *.tsbuildinfo
+
+# test and scratch output
+/test-results
+/playwright-report
+/output
+/tmp

@@ -1,35 +1,31 @@
-import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { verifyPaymentSignature } from "@/lib/payments";
-import { markOrderPaid } from "@/lib/orders";
+import { readCapturedPayment, verifyPaymentSignature } from "@/lib/payments";
+import { getCurrentTenant } from "@/lib/tenant";
+import { currentDiner } from "@/modules/access/guard";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { settleOrder } from "@/modules/payments/settlement";
+import { AppError, notFound } from "@/modules/shared/errors";
+import { api, readJson } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+// The guest's browser says the payment went through. The signature proves it talked to the
+// gateway; the gateway itself then says how much really arrived.
+export const POST = api(async (req) => {
+  assertSameOrigin(req);
+  const { razorpayOrderId, razorpayPaymentId, signature, orderId } = await readJson(req);
+  const tenant = await getCurrentTenant();
+  const diner = tenant && (await currentDiner(tenant.id));
+  if (!diner) throw new AppError("Please sign in.", 401);
+  if (!verifyPaymentSignature({ orderId: razorpayOrderId, paymentId: razorpayPaymentId, signature })) throw new AppError("This payment couldn't be checked.", 400);
+  const order = await prisma.order.findFirst({ where: { id: String(orderId), tenantId: tenant.id, userId: diner.id, razorpayOrderId: String(razorpayOrderId) } });
+  if (!order) throw notFound("That order");
 
-  let body;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  const { razorpayOrderId, razorpayPaymentId, signature, orderId } = body || {};
-
-  if (!verifyPaymentSignature({ orderId: razorpayOrderId, paymentId: razorpayPaymentId, signature })) {
-    return NextResponse.json({ error: "Payment verification failed" }, { status: 400 });
-  }
-
-  // The signature is valid; bind it to the caller's own pending order.
-  const order = await prisma.order.findFirst({
-    where: { id: orderId, userId: session.user.id, razorpayOrderId },
+  const payment = await readCapturedPayment(razorpayPaymentId, razorpayOrderId);
+  if (!payment) throw new AppError("Your bank is still confirming the payment. Look at your order before you pay again.", 409);
+  const { refund } = await settleOrder({
+    orderId: order.id, razorpayPaymentId: payment.id, amountPaise: payment.amount, currency: payment.currency, eventId: `capture:${payment.id}`, provider: "razorpay",
   });
-  if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
-
-  const res = await markOrderPaid(order.id, { razorpayPaymentId });
-  if (res.error) return NextResponse.json({ error: res.error }, { status: res.status || 400 });
-  return NextResponse.json({ ok: true, id: order.id });
-}
+  if (refund) throw new AppError("This order was already closed when your payment arrived. The café will give the money back.", 409, { refund: true });
+  return { ok: true, id: order.id };
+});

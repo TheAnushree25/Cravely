@@ -2,27 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCart } from "./Providers";
 import { formatINR } from "@/lib/menu";
+import { useCart } from "./Providers";
 
-// Prominent, live cart bar that appears above the bottom nav whenever the
-// cart has items — gives instant feedback when a customer taps "+".
+// The way to the bag, on the pages where things are added to one.
 export default function CartBar() {
-  const { count, subtotal } = useCart();
-  const pathname = usePathname();
-
-  if (count === 0) return null;
-  // Hide where it would clash with the page's own bottom UI
-  if (["/cart", "/checkout", "/ai"].some((p) => pathname.startsWith(p))) return null;
-
+  const path = usePathname();
+  const shop = path.startsWith("/shop");
+  const { count, subtotal } = useCart(shop ? "shop" : "food");
+  if (!count || !(shop || path === "/" || path.startsWith("/menu") || path.startsWith("/ai"))) return null;
   return (
-    <Link
-      href="/cart"
-      className="fixed inset-x-0 bottom-[64px] z-40 mx-auto flex max-w-[480px] items-center gap-3 rounded-t-2xl bg-brand px-4 py-3.5 text-white shadow-pop"
-    >
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-white/20 text-sm font-bold">{count}</span>
-      <span className="text-sm font-semibold">{count === 1 ? "item" : "items"} in bag</span>
-      <span className="ml-auto text-[15px] font-bold">{formatINR(subtotal)} · View bag →</span>
+    <Link href={shop ? "/cart?bag=shop" : "/cart"} className="table-primary fade-up mx-4 mb-3 flex min-h-14 items-center justify-between rounded-2xl px-5 text-base font-semibold shadow-pop">
+      <span>{shop ? "View shop bag" : "View bag"}</span>
+      <span className="font-normal tabular-nums">{count} {count === 1 ? "item" : "items"} · {formatINR(subtotal)}</span>
     </Link>
   );
 }

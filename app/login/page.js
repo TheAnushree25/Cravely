@@ -4,6 +4,9 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { useBrand } from "@/components/Providers";
+import { safeLocalPath } from "@/modules/access/hosts";
+import { signInMessage } from "@/modules/access/messages";
 
 const inp = "mt-1.5 w-full rounded-xl border border-line px-3.5 py-3 text-[15px] font-normal outline-none focus:border-brand";
 const GOOGLE = process.env.NEXT_PUBLIC_GOOGLE_AUTH === "1";
@@ -39,7 +42,7 @@ function PhoneTab({ next }) {
     setError(""); setLoading(true);
     const res = await signIn("otp", { redirect: false, phone, code });
     setLoading(false);
-    if (res?.error) setError("That code didn't match — check it or resend.");
+    if (res?.error) setError(signInMessage(res.error, "That code didn't match, or it has run out. Check it, or ask for a new one."));
     else router.push(next);
   }
 
@@ -51,11 +54,11 @@ function PhoneTab({ next }) {
           <input type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
             placeholder="98765 43210" required className={inp} />
         </label>
-        {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">{error}</div>}
+        {error && <div role="alert" className="rounded-lg bg-error-tint px-3 py-2 text-sm font-medium text-error">{error}</div>}
         <button disabled={loading} className="mt-1 rounded-xl bg-brand py-3.5 text-[15px] font-bold text-white active:scale-[.98] disabled:opacity-50">
           {loading ? "Sending…" : "Send login code"}
         </button>
-        <p className="text-center text-[12px] text-muted">Your points and orders follow this number — online and at the counter.</p>
+        <p className="text-center text-[12px] text-muted">Your points and orders follow this number, online and at the counter.</p>
       </form>
     );
   }
@@ -68,7 +71,7 @@ function PhoneTab({ next }) {
       </div>
       {demoCode && (
         <div className="rounded-lg bg-brand-tint px-3 py-2 text-[12.5px] font-semibold text-brand-dark">
-          Demo mode (no SMS gateway): your code is <b className="tracking-widest">{demoCode}</b>
+          Test mode, no text was sent. Your code is <b className="tracking-widest">{demoCode}</b>
         </div>
       )}
       <label className="text-sm font-semibold">
@@ -77,7 +80,7 @@ function PhoneTab({ next }) {
           onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required
           className={`${inp} text-center text-xl tracking-[0.4em]`} />
       </label>
-      {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">{error}</div>}
+      {error && <div role="alert" className="rounded-lg bg-error-tint px-3 py-2 text-sm font-medium text-error">{error}</div>}
       <button disabled={loading || code.length !== 6}
         className="mt-1 rounded-xl bg-brand py-3.5 text-[15px] font-bold text-white active:scale-[.98] disabled:opacity-50">
         {loading ? "Verifying…" : "Verify & sign in"}
@@ -101,7 +104,7 @@ function EmailTab({ next }) {
     setError(""); setLoading(true);
     const res = await signIn("credentials", { redirect: false, email, password });
     setLoading(false);
-    if (res?.error) setError("Invalid email or password.");
+    if (res?.error) setError(signInMessage(res.error, "Those details didn't match. Check them, or sign in with your phone."));
     else router.push(next);
   }
 
@@ -109,18 +112,18 @@ function EmailTab({ next }) {
     <form onSubmit={submit} className="flex flex-col gap-3.5">
       <label className="text-sm font-semibold">
         Email
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className={inp} />
+        <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required className={inp} />
       </label>
       <label className="text-sm font-semibold">
         Password
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required className={inp} />
+        <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className={inp} />
       </label>
-      {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">{error}</div>}
+      {error && <div role="alert" className="rounded-lg bg-error-tint px-3 py-2 text-sm font-medium text-error">{error}</div>}
       <button disabled={loading} className="mt-1 rounded-xl bg-brand py-3.5 text-[15px] font-bold text-white active:scale-[.98] disabled:opacity-50">
         {loading ? "Signing in…" : "Sign in"}
       </button>
       <p className="text-center text-sm text-muted">
-        New here? <Link href="/register" className="font-bold text-brand-dark">Create an account</Link>
+        New here? <Link href={`/register?next=${encodeURIComponent(next)}`} className="font-bold text-brand-dark">Create an account</Link>
       </p>
     </form>
   );
@@ -128,20 +131,23 @@ function EmailTab({ next }) {
 
 function LoginInner() {
   const params = useSearchParams();
-  const next = params.get("next") || "/menu";
+  const next = safeLocalPath(params.get("next"), "/menu");
+  const refused = signInMessage(params.get("error"));
+  const { brand } = useBrand();
   const [tab, setTab] = useState("phone");
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-      <Link href="/" className="mb-8 flex items-center gap-2.5 text-xl font-semibold">
-        <img src="/shoku-mark.svg" alt="" className="h-9 w-9" /> <span className="font-serif">shoku</span>
+      <Link href="/" className="mb-8 block w-fit">
+        <img src="/brand/cravely-logo.svg" alt="Cravely" className="h-24 w-auto" />
       </Link>
       <h1 className="text-2xl font-bold tracking-tight">Welcome back</h1>
-      <p className="mt-1 text-sm text-muted">Sign in to order and track your rewards.</p>
+      <p className="mt-1 text-sm text-muted">Sign in to {brand.name} to collect points and see your orders.</p>
+      {refused && <p role="alert" className="mt-4 rounded-lg bg-error-tint px-3 py-2 text-sm font-medium text-error">{refused}</p>}
 
       <div className="mt-6 flex gap-1 rounded-xl bg-canvas p-1">
-        {[["phone", "📱 Phone"], ["email", "✉️ Email"]].map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)}
+        {[["phone", "Phone"], ["email", "Email"]].map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
             className={`flex-1 rounded-lg py-2 text-[13px] font-bold transition-colors ${tab === id ? "bg-white text-ink shadow-sm" : "text-muted"}`}>
             {label}
           </button>
@@ -155,7 +161,7 @@ function LoginInner() {
           <div className="my-5 flex items-center gap-3 text-[11px] font-bold uppercase tracking-wide text-muted">
             <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
           </div>
-          <button onClick={() => signIn("google", { callbackUrl: next })}
+          <button onClick={() => signIn("google", { callbackUrl: new URL(next, window.location.origin).toString() })}
             className="rounded-xl border border-line py-3 text-[14px] font-bold active:scale-[.98]">
             Continue with Google
           </button>

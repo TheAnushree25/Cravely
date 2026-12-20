@@ -8,7 +8,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://images.unsplash.com https://*.unsplash.com https://*.razorpay.com",
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://*.razorpay.com${isDev ? " ws: wss:" : ""}`,
   "media-src 'self'",
@@ -30,6 +30,9 @@ const securityHeaders = [
 
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
+  serverExternalPackages: ["pdfkit"], // reads its font tables from its own folder
+  outputFileTracingIncludes: { "/api/**": ["./assets/fonts/*"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

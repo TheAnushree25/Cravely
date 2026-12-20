@@ -1,39 +1,19 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { readFile } from "fs/promises";
-import path from "path";
+import { clientIp, sharedLimit } from "@/lib/rateLimit";
+import { AppError } from "@/modules/shared/errors";
+import { api } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-function safe(name) {
-  return String(name || "Shoku-Pitch-Deck.pdf").replace(/[^\w.\- ]+/g, "_");
-}
-
-export async function GET(req) {
-  const inline = new URL(req.url).searchParams.get("inline") === "1";
-  const disp = inline ? "inline" : "attachment";
-
-  const deck = await prisma.pitchDeck.findFirst({ where: { kind: "pdf" }, orderBy: { createdAt: "desc" } });
-  if (deck?.data) {
-    return new Response(deck.data, {
-      headers: {
-        "Content-Type": deck.mime || "application/pdf",
-        "Content-Disposition": `${disp}; filename="${safe(deck.filename)}"`,
-        "Content-Length": String(deck.size || deck.data.length),
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-
-  try {
-    const buf = await readFile(path.join(process.cwd(), "public", "pitch-deck.pdf"));
-    return new Response(buf, {
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `${disp}; filename="Shoku-Pitch-Deck.pdf"`,
-      },
-    });
-  } catch {
-    return NextResponse.json({ error: "No deck available yet." }, { status: 404 });
-  }
-}
+// The newest PDF, for anybody who has the link to the pitch page.
+export const GET = api(async (req) => {
+  if (!(await sharedLimit(`pitch:${clientIp(req)}`, { limit: 20, windowMs: 600_000 })).ok) throw new AppError("That's a lot of downloads. Try again in ten minutes.", 429);
+  const deck = await prisma.pitchDeck.findFirst({ where: { kind: "pdf" }, orderBy: { version: "desc" }, select: { data: true } });
+  if (!deck) throw new AppError("There is no PDF of the deck yet.", 404);
+  return new Response(deck.data, {
+    headers: {
+      "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="Cravely pitch deck.pdf"', "Content-Length": String(deck.data.length),
+      "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    },
+  });
+});

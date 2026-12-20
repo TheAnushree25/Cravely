@@ -1,34 +1,28 @@
 import { NextResponse } from "next/server";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { parseHost } from "@/modules/access/hosts";
+import { placeFor } from "@/modules/access/routes";
 
-const BASE_DOMAIN = process.env.BASE_DOMAIN || "pista.maplestudios.co.in";
-const RESERVED = ["www", "console", "admin", "api", "app", "mail", "assets", "static", "super"];
-
-// Parse the café subdomain and pass it downstream as a header so server
-// components / route handlers can resolve the tenant. (Prisma can't run here.)
 export function middleware(req) {
-  const host = (req.headers.get("host") || "").split(":")[0].toLowerCase();
-  let slug = "";
-  if (host.endsWith(`.${BASE_DOMAIN}`) && host !== `www.${BASE_DOMAIN}`) {
-    const sub = host.slice(0, -(BASE_DOMAIN.length + 1)).split(".")[0];
-    if (sub && !RESERVED.includes(sub)) slug = sub;
+  const { kind } = parseHost(req.headers.get("host"));
+  const path = req.nextUrl.pathname;
+
+  // Every change made from a browser has to come from this very site. NextAuth and the
+  // payment gateway's signed calls bring their own proof.
+  if (path.startsWith("/api/") && !path.startsWith("/api/auth/") &&
+      path !== "/api/payments/razorpay/webhook" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    try { assertSameOrigin(req); }
+    catch { return NextResponse.json({ error: "Request origin did not match." }, { status: 403 }); }
   }
 
-  const requestHeaders = new Headers(req.headers);
-  if (slug) requestHeaders.set("x-tenant-slug", slug);
-  else requestHeaders.delete("x-tenant-slug");
-
-  // On a café subdomain, the root shows THAT café's storefront (its menu),
-  // not Pista's marketing landing. The apex/www still shows the platform site.
-  if (slug && req.nextUrl.pathname === "/") {
-    const url = req.nextUrl.clone();
-    url.pathname = "/menu";
-    return NextResponse.rewrite(url, { request: { headers: requestHeaders } });
-  }
-
-  return NextResponse.next({ request: { headers: requestHeaders } });
+  const { go, to } = placeFor(kind, path);
+  if (go === "refuse") return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (go === "next") return NextResponse.next();
+  const url = req.nextUrl.clone();
+  url.pathname = to;
+  return go === "redirect" ? NextResponse.redirect(url) : NextResponse.rewrite(url);
 }
 
 export const config = {
-  // Skip static assets, the docs site, and Next internals.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|docs|.*\\.).*)"],
+  matcher: ["/api/:path*", "/((?!_next/static|_next/image|favicon.ico|docs|.*\\.).*)"],
 };

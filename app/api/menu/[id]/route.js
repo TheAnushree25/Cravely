@@ -1,15 +1,18 @@
-import { NextResponse } from "next/server";
-import { prisma, parseItem } from "@/lib/db";
 import { getCurrentTenant } from "@/lib/tenant";
+import { readBinding, servingBranch } from "@/modules/branches/context";
+import { branchCatalogue, forGuests } from "@/modules/menu/catalogue";
+import { notFound } from "@/modules/shared/errors";
+import { api } from "@/modules/shared/http";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req, { params }) {
+// One item as the menu shows it. What is hidden or not sold at this outlet isn't there, also
+// for somebody who kept the address.
+export const GET = api(async (_req, { id }) => {
   const tenant = await getCurrentTenant();
-  const item = await prisma.item.findFirst({
-    where: { id: (await params).id, tenantId: tenant?.id },
-    include: { category: true },
-  });
-  if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(parseItem(item));
-}
+  if (tenant?.status !== "active") throw notFound("That item");
+  const branch = await servingBranch(tenant.id, await readBinding(tenant.id));
+  const [item] = forGuests(branch, await branchCatalogue({ tenantId: tenant.id, branchId: branch.id, itemId: id }));
+  if (!item) throw notFound("That item");
+  return item;
+});

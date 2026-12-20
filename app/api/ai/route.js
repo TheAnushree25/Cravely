@@ -1,102 +1,35 @@
-import { NextResponse } from "next/server";
-import { prisma, parseItem } from "@/lib/db";
+import { api, readJson } from "@/modules/shared/http";
+import { AppError, text } from "@/modules/shared/errors";
+import { assertSameOrigin } from "@/modules/access/origin";
+import { readBinding, servingBranch } from "@/modules/branches/context";
+import { askGuide } from "@/modules/menu/recommendations";
+import { MESSAGE_MAX } from "@/lib/ai";
+import { clientIp, sharedLimit } from "@/lib/rateLimit";
 import { getCurrentTenant } from "@/lib/tenant";
-import { recommend } from "@/lib/ai";
-import { llmComplete } from "@/lib/llm";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req) {
-  let query = "";
-  let history = [];
-  try {
-    const body = await req.json();
-    query = body?.query || "";
-    history = Array.isArray(body?.history) ? body.history.slice(-6) : [];
-  } catch {}
+const TEN_MINUTES = 600_000, HOUR = 3_600_000;
 
+// One question of the conversation. Each address gets 20 in ten minutes. The café's provider
+// is asked at most 300 times an hour; after that our own rules answer, which cost nothing.
+export const POST = api(async (req) => {
+  assertSameOrigin(req);
   const tenant = await getCurrentTenant();
-  if (!tenant)
-    return NextResponse.json({ intro: "No menu available.", picks: [] });
+  if (!tenant) throw new AppError("This café is not available.", 404);
+  if (!tenant.aiAssistant) throw new AppError("The menu guide is switched off at this café.", 403, { code: "GUIDE_OFF" });
 
-  const items = (
-    await prisma.item.findMany({
-      where: { tenantId: tenant.id, live: true },
-      include: { category: true },
-    })
-  ).map(parseItem);
+  const body = await readJson(req);
+  const asked = text(body.query, MESSAGE_MAX + 1);
+  if (!asked) throw new AppError("Type what you feel like having.");
+  if (asked.length > MESSAGE_MAX) throw new AppError(`Keep your question under ${MESSAGE_MAX} characters.`);
+  const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
+    .map((h) => ({ from: h?.from === "me" ? "me" : "guide", text: text(h?.text, MESSAGE_MAX) })).filter((h) => h.text);
 
-  // Real LLM first; rule-based recommender as offline fallback.
-  const ai = await llmRecommend(query, history, items, tenant);
-  if (ai) return NextResponse.json(ai);
+  const mine = await sharedLimit(`guide:${tenant.id}:${clientIp(req)}`, { limit: 20, windowMs: TEN_MINUTES });
+  if (!mine.ok) throw new AppError("That was a lot of questions. Try again in a few minutes, or ask the team.", 429);
+  const cafe = await sharedLimit(`guide:${tenant.id}`, { limit: 300, windowMs: HOUR });
 
-  const { intro, picks } = recommend(query, items);
-  return NextResponse.json({
-    intro,
-    picks: picks.map(({ item, why }) => ({
-      why,
-      item: {
-        id: item.id,
-        name: item.name,
-        img: item.img,
-        price: item.price,
-        kcal: item.kcal,
-      },
-    })),
-  });
-}
-
-async function llmRecommend(query, history, items, tenant) {
-  const menu = items.map((i) => ({
-    id: i.id,
-    name: i.name,
-    price: i.price,
-    kcal: i.kcal,
-    caffeine: i.caffeine,
-    protein: i.protein,
-    tags: i.tags,
-    category: i.categoryKey || i.category?.key,
-  }));
-
-  const system = `You are Shoku AI, a warm, concise café menu assistant.
-You may ONLY recommend items that exist in the MENU json below — never invent items.
-Always reply with strict JSON: {"intro": string, "picks": [{"id": item id, "why": string}]}.
-- "intro": 1-2 sentences that directly respond to what the user actually said.
-- "picks": up to 3 items that genuinely fit the request. If nothing fits, return [] and say so in intro.
-- "why": a short reason (under 8 words) tied to the user's request.
-MENU: ${JSON.stringify(menu)}`;
-
-  const convo = history
-    .map((h) => `${h.from === "me" ? "User" : "Assistant"}: ${h.text}`)
-    .join("\n");
-  const user = (convo ? convo + "\n" : "") + "User: " + query;
-
-  const out = await llmComplete(system, user, {
-    json: true,
-    max: 400,
-    temperature: 0.7,
-    tenant,
-  });
-  if (!out || !Array.isArray(out.picks)) return null;
-
-  const byId = new Map(items.map((i) => [String(i.id), i]));
-  const picks = out.picks
-    .map((p) => ({
-      item: byId.get(String(p.id)),
-      why: String(p.why || "").slice(0, 60),
-    }))
-    .filter((p) => p.item)
-    .slice(0, 3)
-    .map(({ item, why }) => ({
-      why,
-      item: {
-        id: item.id,
-        name: item.name,
-        img: item.img,
-        price: item.price,
-        kcal: item.kcal,
-      },
-    }));
-
-  return { intro: String(out.intro || "Here's what I'd suggest:"), picks };
-}
+  const branch = await servingBranch(tenant.id, await readBinding(tenant.id));
+  return askGuide({ tenant, branch, query: asked, history, useModel: cafe.ok });
+});
