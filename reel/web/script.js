@@ -1,0 +1,28 @@
+// The spoken lines. | breaks the line, *word* is a keyword. ch = chapter on screen.
+window.CH = { 1: 'ORDER', 2: 'KITCHEN', 3: 'BILLING', 4: 'MENU', 5: 'POINTS', 6: 'OFFERS', 7: 'REPORTS' };
+window.PHR = [
+  [0, 'Aapka café… abhi bhi|*parchi* pe chal raha hai?'],
+  [0, 'Dekho, ye hai *Cravely.*'],
+  [0, 'Poora café,|*ek hi system* mein.'],
+  [1, 'Customer table pe|*QR scan* karta hai…'],
+  [1, 'menu khulta hai,|*order* jaata hai…'],
+  [1, 'aur *payment* bhi|wahin, phone se.'],
+  [1, 'App download karne ki|*zaroorat hi nahi!*'],
+  [2, 'Order seedha|*kitchen* ki screen pe.'],
+  [2, '*Ready* hua? Customer ko|phone pe dikh jaata hai.'],
+  [3, 'Counter pe order?|*Do tap* mein *GST bill.*'],
+  [3, 'Aur raat ko cash ka hisaab?|Wo bhi *ready.*'],
+  [4, 'Koi item khatm ho gaya?|*Ek tap…* aur har jagah *sold out.*'],
+  [5, 'Har order pe points.|Points se *free coffee…*'],
+  [5, 'to customer wapas aata hai.|*Baar-baar.*'],
+  [6, 'Koi offer chalana hai?|Ek *message* likho…'],
+  [6, 'aur wo seedha customers ke|*WhatsApp* pe.'],
+  [7, 'Aaj *kitna bika?*'],
+  [7, 'Kya *sabse zyada* chala?'],
+  [7, 'Kaun sa *outlet* aage hai?'],
+  [7, 'Sab… *ek screen* pe.'],
+  [8, 'Na parchi, na register,|na raat bhar ka hisaab…'],
+  [8, 'bas *ek system,* jo poora café|sambhaal leta hai.'],
+  [9, 'Apne café mein bhi|ye system *chahiye?*'],
+  [9, 'DM karo… *CAFE!*'],
+];
