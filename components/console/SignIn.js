@@ -23,18 +23,18 @@ export default function SignIn({ title, note, home, wrong, children }) {
   async function submit(e) {
     e.preventDefault();
     setBusy(true); setError("");
-    const res = await signIn("credentials", { email, password, redirect: false }).catch(() => ({ error: "TRY_AGAIN" }));
+    const res = await signIn("credentials", { email, password, audience: home === "/admin" ? "staff" : "platform", redirect: false }).catch(() => ({ error: "TRY_AGAIN" }));
     if (!res?.ok || res.error) { setBusy(false); setError(signInMessage(res?.error || "CredentialsSignin", wrong)); return; }
     const next = safeLocalPath(new URLSearchParams(window.location.search).get("next"), home);
     window.location.assign(next === home || next.startsWith(`${home}/`) ? next : home);
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-canvas px-5 py-10">
-      <div className="w-full max-w-sm">
+    <main className="entry">
+      <div className="entry-panel">
         {children}
-        <form onSubmit={submit} method="post" className="rounded-2xl border border-line bg-white p-6 shadow-card">
-          <h1 className="text-xl font-bold">{title}</h1>
+        <form onSubmit={submit} method="post" className="space-y-2">
+          <h1 className="text-4xl font-medium">{title}</h1>
           {note && <p className="mt-1 text-sm text-muted">{note}</p>}
           {joined && <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Your password is set. Sign in to start.</p>}
           <Field label="Email" className="mt-5"><Input type="email" name="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>

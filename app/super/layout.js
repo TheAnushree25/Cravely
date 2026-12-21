@@ -1,5 +1,7 @@
 "use client";
 
+import "../workspaces.css";
+
 import { usePathname } from "next/navigation";
 import Shell from "@/components/console/Shell";
 import { platformNav } from "@/modules/access/nav";

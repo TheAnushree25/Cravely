@@ -33,11 +33,41 @@ export function localHostsAllowed() {
   }
 }
 
+function hostFromUrl(raw) {
+  if (!raw) return "";
+  try {
+    const value = String(raw).includes("://") ? String(raw) : `https://${raw}`;
+    return hostnameOf(new URL(value).host);
+  } catch {
+    return "";
+  }
+}
+
+// A first Vercel deploy has one public hostname and no café subdomains yet.
+// That address serves the default café. Configured café, apex and platform
+// hosts keep their usual meaning.
+export function singleHostDemo(hostname, { baseDomain = envBaseDomain(), platformHost = envPlatformHost() } = {}) {
+  const h = hostnameOf(hostname);
+  if (!h || LOCAL.test(h)) return false;
+  if (h === baseDomain || h === `www.${baseDomain}` || h === platformHost) return false;
+  if (h.endsWith(`.${baseDomain}`)) return false;
+  const allowed = new Set([
+    hostFromUrl(process.env.NEXTAUTH_URL),
+    hostFromUrl(process.env.VERCEL_URL),
+    hostFromUrl(process.env.VERCEL_BRANCH_URL),
+    hostFromUrl(process.env.VERCEL_PROJECT_PRODUCTION_URL),
+  ].filter(Boolean));
+  return allowed.has(h);
+}
+
 export function parseHost(host, { baseDomain = envBaseDomain(), platformHost = envPlatformHost(), allowLocal = localHostsAllowed() } = {}) {
   const h = hostnameOf(host);
   if (!h) return { kind: "unknown", host: h };
   if (LOCAL.test(h)) {
     if (!allowLocal) return { kind: "unknown", host: h, reason: "local" };
+    return { kind: "demo", host: h, slug: process.env.DEFAULT_TENANT_SLUG || "cbtl" };
+  }
+  if (singleHostDemo(h, { baseDomain, platformHost })) {
     return { kind: "demo", host: h, slug: process.env.DEFAULT_TENANT_SLUG || "cbtl" };
   }
   if (h === platformHost || (allowLocal && h === "super.localhost")) return { kind: "platform", host: h };
@@ -68,7 +98,10 @@ export function isPlatformHost(host) {
 export function cafeOrigin(slug, host) {
   const parsed = parseHost(host);
   const port = /:\d+$/.exec(String(host || ""))?.[0] || "";
-  if (parsed.kind === "demo") return slug === parsed.slug ? `http://${String(host).toLowerCase()}` : `http://${slug}.localhost${port}`;
+  if (parsed.kind === "demo") {
+    if (LOCAL.test(parsed.host)) return slug === parsed.slug ? `http://${String(host).toLowerCase()}` : `http://${slug}.localhost${port}`;
+    return `https://${parsed.host}`;
+  }
   if (/(^|\.)localhost$/.test(parsed.host)) return `http://${slug}.localhost${port}`;
   return `https://${slug}.${envBaseDomain()}`;
 }

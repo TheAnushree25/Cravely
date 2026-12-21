@@ -1,0 +1,44 @@
+.entry {
+  display:grid; grid-template-columns:1fr minmax(490px,48%); min-height:100svh; background:#fffcf6;
+}
+.entry::before { content:""; background:linear-gradient(0deg,#2c0a1299,transparent 60%),url(/img/shoku-cafe-real.webp) center/cover; }
+.entry-panel { width:min(100%,506px); padding:54px 50px; margin:auto; animation:fade-up .35s ease-out; }
+.entry-panel input:not([type=radio]) { min-height:50px; font-size:16px; }
+.entry-panel button[type=submit] { min-height:50px; }
+.console { --canvas:249 247 243; --line:231 225 217; --ink:53 26 32; --muted:112 89 91; }
+.platform { --brand:118 22 49; --brand-dark:54 14 26; }
+.console aside { border-right:1px solid rgb(var(--line)); }
+.cafe-console aside { background:#fffdf9; }
+.console aside>div:first-child { padding:25px 20px; border-bottom:1px solid rgb(var(--line) / .2); }
+.console nav[aria-label=Console] { scrollbar-width:thin; scrollbar-color:#c6aaa680 transparent; padding:16px; }
+.console nav[aria-label=Console] p { font-size:11px; letter-spacing:.1em; text-transform:uppercase; margin:6px 0; }
+.console nav[aria-label=Console] a { min-height:43px; margin-block:2px; font-weight:500; }
+.cafe-console nav[aria-label=Console] [aria-current] { background:rgb(var(--brand-dark)); color:white; }
+.cafe-console nav[aria-label=Console] [aria-current] svg { color:#ffe5b3; }
+.platform nav[aria-label=Console] [aria-current] { background:#ffe6b9; color:#401420; }
+.console #page { animation:fade-up .23s ease-out; }
+.console .page-head { border-bottom:1px solid rgb(var(--line)); padding-bottom:24px; }
+.console .page-head h1 { font-size:clamp(29px,3vw,44px); letter-spacing:-.04em; }
+.console .sheet { border-radius:18px; box-shadow:0 1px 2px #33112008,0 8px 24px -16px #42181c22,0 0 0 1px #3c181814; }
+.metric-cover {
+  background:linear-gradient(105deg,#35101bf7,#481321e8 54%,#2e1015a6),url(/img/shoku-flatlay.webp) center 52%/cover;
+  color:#fffbf3;
+  --muted:240 222 211;
+  overflow-wrap:anywhere;
+}
+.platform .metric-cover { border-radius:22px; background-image:linear-gradient(100deg,#340e1cf5,#340e1cde 45%,#340e1c22),url(/img/shoku-cafe-real.webp); }
+.metric-cover > p:nth-child(2) { color:#ffe2ac; font-size:clamp(36px,5vw,68px); letter-spacing:-.05em; }
+.metric-cover a:focus-visible { outline-color:#ffdfa0; }
+.console .figure { min-height:100%; border-top:3px solid rgb(var(--brand-tint)); }
+.console .figure p:nth-child(2) { font-size:clamp(26px,2.35vw,37px); overflow-wrap:anywhere; }
+.console a:hover .figure { border-color:rgb(var(--brand)); }
+.console :is(input,select,textarea) { min-width:0; }
+@media(max-width:800px) {
+  .entry { grid-template-columns:100%; grid-template-rows:clamp(122px,24svh,220px) 1fr; }
+  .entry-panel { padding:32px 24px; margin-top:-24px; border-radius:24px 24px 0 0; background:#fffcf6; }
+  .console :is(input,select,textarea) { font-size:16px; }
+}
+@media print {
+  .console aside,.console #console-menu { display:none; }
+  .console #page { animation:none; }
+}

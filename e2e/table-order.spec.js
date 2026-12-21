@@ -6,7 +6,7 @@ import bcrypt from "bcryptjs";
 // Run only against a local, disposable test deployment, never the demo café.
 test("two phones, counter service, private tracking and table switch", async ({ browser, page, baseURL }, info) => {
   test.skip(process.env.QR_E2E !== "1", "Requires a separate local QR test instance");
-  test.setTimeout(75000);
+  test.setTimeout(120000);
   page.setDefaultTimeout(9500);
   const slug = process.env.DEFAULT_TENANT_SLUG;
   const db = new URL(process.env.TEST_DATABASE_URL);
@@ -92,28 +92,32 @@ test("two phones, counter service, private tracking and table switch", async ({ 
     const kitchen = await staff.newPage();
     await kitchen.goto("/admin/kot");
     const ref = board.awaitingPayment.find(o => o.id === id).orderNo;
+    await kitchen.getByRole("link", { name: "Take the payment" }).click();
     const ticket = kitchen.locator("li").filter({ hasText: ref });
-    await expect(ticket.getByText("No added sugar", { exact: false }).first()).toBeVisible();
-    await ticket.getByLabel("Payment received by").selectOption("upi");
-    await ticket.getByRole("button", { name: /Confirm/ }).click();
+    await ticket.getByRole("button", { name: "Take payment" }).click();
+    const panel = kitchen.getByRole("dialog");
+    await panel.getByRole("button", { name: "UPI" }).click();
+    await panel.getByRole("button", { name: /received/ }).click();
+    await expect(panel).toBeHidden();
+    await kitchen.goto("/admin/kot");
+    await expect(ticket.getByText("No added sugar").first()).toBeVisible();
     await expect(page.getByText("Estimated arrival")).toBeVisible({ timeout: 9000 });
     await page.setViewportSize({ width: 320, height: 680 });
     await capture("tracking");
-    await ticket.getByText("Adjust estimate").click();
-    await ticket.getByLabel("Minutes remaining").fill("16");
-    await ticket.getByLabel("Reason").fill("Additional preparation");
-    await ticket.getByRole("button", { name: "Update guest estimate" }).click();
-    await expect(page.getByText(/14–16 min/)).toBeVisible({ timeout: 9000 });
-    await kitchen.close();
+    await ticket.getByRole("button", { name: "More time" }).click();
+    await panel.getByRole("button", { name: "15", exact: true }).click();
+    await panel.getByLabel(/Reason/).fill("Additional preparation");
+    await panel.getByRole("button", { name: "Tell the guest 15 min" }).click();
+    await expect(page.getByText(/13–15 min/)).toBeVisible({ timeout: 9000 });
     // Force stream failure and make sure the visible tracker follows polling.
     await page.route("**/api/orders/*/events", route => route.abort());
     await page.reload();
     await expect(page.getByText("Auto-updating")).toBeVisible({ timeout: 8000 });
-    for (const [status, title] of [["preparing", "Preparing"], ["ready", "On its way"], ["completed", "Served"]]) {
-      const change = await staff.request.patch("/api/orders/" + id, { data: { status } });
-      expect(change.status()).toBe(200);
-      await expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 9000 });
+    for (const [button, title] of [["Start", "Preparing"], ["Ready", "On its way"], ["Served", "Served"]]) {
+      await ticket.getByRole("button", { name: button, exact: true }).click();
+      await expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 12000 });
     }
+    await kitchen.close();
     await page.getByRole("link", { name: "How was your order?" }).click();
     await page.getByRole("button", { name: "5", exact: true }).click();
     await page.getByRole("button", { name: "Send feedback" }).click();
@@ -149,15 +153,22 @@ test("two phones, counter service, private tracking and table switch", async ({ 
     }
     const opened = await staff.request.post("/api/pos/shift/open", { data: { branchId, openingFloat: 100 } });
     expect(opened.status()).toBe(200);
-    const sale = await staff.request.post("/api/pos/orders", {
-      data: { branchId, paymentMethod: "cash", lines: [{ id: itemId, qty: 1 }] },
-    });
+    const { id: shiftId } = await opened.json();
+    const lines = [{ id: itemId, qty: 1 }];
+    const quote = await staff.request.post("/api/pos/quote", { data: { branchId, lines } });
+    expect(quote.status()).toBe(200);
+    const { total, tax } = await quote.json();
+    expect(total).toBe(210 + tax);
+    const request = { headers: { "idempotency-key": randomUUID() }, data: { branchId, paymentMethod: "cash", total, lines } };
+    const sale = await staff.request.post("/api/pos/orders", request);
     expect(sale.status()).toBe(200);
     const bill = await sale.json();
-    expect(bill.total).toBe(210 + bill.tax);
-    const closed = await staff.request.post("/api/pos/shift/close", { data: { branchId, countedCash: 100 + bill.total } });
+    expect(bill.total).toBe(total);
+    const retry = await staff.request.post("/api/pos/orders", request);
+    expect((await retry.json()).id).toBe(bill.id);
+    const closed = await staff.request.post("/api/pos/shift/close", { data: { branchId, shiftId, countedCash: 100 + bill.total } });
     expect(closed.status()).toBe(200);
-    expect((await closed.json()).variance).toBe(0);
+    expect((await closed.json()).variancePaise).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     await Promise.all([staff.close(), other.close()]);

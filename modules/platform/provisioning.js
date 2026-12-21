@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { DEFAULT_TIERS } from "@/lib/loyalty";
 import { STARTER_CATEGORIES, STARTER_ITEMS } from "@/lib/starterMenu";
-import { cafeOrigin } from "@/modules/access/hosts";
+import { cafeEntry } from "@/modules/access/demo";
 import { ensureDefaultBranch } from "@/modules/branches/service";
 import { insertMenuRows, readMenuRows } from "@/modules/menu/import";
 import { dietOf } from "@/modules/menu/rules";
@@ -20,7 +20,7 @@ import { startSubscription } from "./subscriptions";
 
 const TAKEN = "Another café already has that address. Choose another.";
 
-export const ownerLink = (slug, host, token) => `${cafeOrigin(slug, host)}/api/admin/invitation/open?token=${token}`;
+export const ownerLink = (slug, host, token) => `${cafeEntry(slug, host)}/api/admin/invitation/open?token=${token}`;
 
 // What the form needs to begin: plans, usual values, the ending of every café's address and,
 // when the café comes from a lead, what we already know.
@@ -32,7 +32,7 @@ export async function setupOptions(person, leadId, host) {
     prisma.plan.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { code: "asc" }], select: { code: true, name: true, price: true } }),
     leadId && platformCan(person.role, "leads") ? prisma.lead.findUnique({ where: { id: String(leadId) }, select: ofLead }) : null,
   ]);
-  const [before, after] = cafeOrigin("~", host).split("~");
+  const [before, after] = cafeEntry("~", host).split("~");
   return {
     plans, planCode: plans.some((p) => p.code === newCafe.planCode) ? newCafe.planCode : plans[0]?.code || "", trialDays: newCafe.trialDays,
     address: { before, after: after ?? "" }, starter: STARTER_ITEMS.length, lead,
@@ -114,5 +114,5 @@ export async function provisionCafe(person, body, host) {
     await recordAudit({ tx, person, action: "tenant.owner_link", target: cafe.slug, tenantId: cafe.id, meta: { again: true } });
     return issueInvite(tx, { userId: cafe.ownerId, createdBy: person.id });
   });
-  return { id: cafe.id, name: cafe.name, url: cafeOrigin(cafe.slug, host), owner: spec.ownerName, link: token && ownerLink(cafe.slug, host, token) };
+  return { id: cafe.id, name: cafe.name, url: cafeEntry(cafe.slug, host), owner: spec.ownerName, link: token && ownerLink(cafe.slug, host, token) };
 }

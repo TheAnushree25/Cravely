@@ -22,7 +22,7 @@ export const LinkButton = ({ tone = "main", small, className = "", ...rest }) =>
 
 export function PageHead({ title, note, back, children }) {
   return (
-    <header className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <header className="page-head mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
         {back && <Link href={back.href} className="mb-1 inline-block text-sm font-semibold text-brand-dark hover:underline">← {back.label}</Link>}
         <h1 className="text-[28px] leading-tight [overflow-wrap:anywhere] sm:text-[34px]">{title}</h1>
@@ -89,7 +89,7 @@ export function Card({ title, note, action, children, className = "", flush }) {
 
 export function Figure({ label, value, note, tone }) {
   return (
-    <div className="sheet p-5">
+    <div className="figure sheet p-5">
       <p className="text-[13px] font-semibold text-muted">{label}</p>
       <p className={`mt-2 font-serif text-[32px] font-medium leading-none tracking-tight tabular-nums ${tone === "bad" ? "text-error" : "text-ink"}`}>{value}</p>
       {note && <p className="mt-2 text-[13px] text-muted">{note}</p>}

@@ -59,11 +59,11 @@ function DayAtAGlance({ day, branchId }) {
   return (
     <div className="space-y-6">
       <div className={`sheet grid overflow-hidden ${live ? "lg:grid-cols-[minmax(0,1fr)_360px]" : ""}`}>
-        <section className="p-6 sm:p-8">
+        <section className="metric-cover p-6 sm:p-8">
           <h2 className="font-sans text-[15px] font-bold">{today ? "Sales today" : "Sales"}</h2>
           <p className="mt-4 font-serif text-[clamp(42px,12vw,76px)] font-medium leading-none tracking-tight tabular-nums">{formatPaise(sales.salesPaise)}</p>
           <p className="mt-4 text-[15px] text-muted">{dayText(sales, before, than)}</p>
-          <dl className="mt-8 flex divide-x divide-line/60">
+          <dl className="mt-8 flex flex-wrap gap-y-3 divide-x divide-line/60">
             <Quiet label="Orders">{sales.orders.toLocaleString("en-IN")}</Quiet>
             <Quiet label="Average order">{averageText(sales.averagePaise)}</Quiet>
             {live && <Quiet label="Open orders" note={live.tables && `${live.tables.busy} of ${live.tables.all} tables in use`}><Link href={`/admin/orders${queryString({ branchId })}`} className="underline-offset-4 hover:underline">{live.orders}</Link></Quiet>}
@@ -87,6 +87,7 @@ function DayAtAGlance({ day, branchId }) {
 }
 
 function Overview() {
+  const orders = useCan("orders.view"), tables = useCan("floor.layout"), menu = useCan("menu.write");
   const me = useMe(), mayAdd = useCan("branch.create");
   const [fields, set] = useAddress();
   const today = todayIst(), day = fields.day && fields.day < today ? fields.day : today;
@@ -111,6 +112,11 @@ function Overview() {
         <Outlet value={fields.branchId} onChange={(branchId) => set({ branchId })} />
         <Day label="Day" value={day} max={today} onChange={(d) => set({ day: d < today ? d : "" })} />
       </PageHead>
+      <nav aria-label="Quick actions" className="mb-6 flex flex-wrap gap-2">
+        {orders && <LinkButton href={`/admin/orders${queryString({ branchId: fields.branchId })}`}>Live orders</LinkButton>}
+        {tables && <LinkButton tone="plain" href={`/admin/tables${queryString({ branchId: fields.branchId })}`}>Tables &amp; QR</LinkButton>}
+        {menu && <LinkButton tone="plain" href="/admin/menu">Edit menu</LinkButton>}
+      </nav>
       <Loaded of={data}>{(d) => <DayAtAGlance day={d} branchId={fields.branchId} />}</Loaded>
     </>
   );

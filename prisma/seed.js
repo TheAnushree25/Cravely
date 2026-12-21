@@ -3,6 +3,7 @@
 //   npm run seed   (or `npm run setup` to push schema + seed)
 
 const { PrismaClient } = require("@prisma/client");
+const { randomBytes } = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const prisma = new PrismaClient();
 
@@ -55,7 +56,23 @@ async function seedMenu(tenant, items) {
   }
 }
 
-async function seedOrders(tenant, buyers) {
+// A table cannot be opened or printed without both an outlet and a private code.
+// Repair only untouched legacy seed rows, never rotate a code that may be in use.
+async function seedTables(tenant, count) {
+  const tenantId = tenant.id;
+  const branch = await prisma.branch.findFirst({ where: { tenantId, archived: false }, orderBy: { createdAt: "asc" } })
+    || await prisma.branch.create({ data: { tenantId, code: "MAIN", name: tenant.storeName || tenant.name, address: tenant.address || "" } });
+  const empty = !(await prisma.table.count({ where: { tenantId } }));
+  for (let n = 1; n <= count; n++) {
+    const label = "T" + n;
+    const data = { branchId: branch.id, qrCode: randomBytes(16).toString("base64url") };
+    if (empty) await prisma.table.create({ data: { tenantId, label, ...data } });
+    else await prisma.table.updateMany({ where: { tenantId, label, active: true, branchId: null, qrCode: null, qrVersion: 1 }, data });
+  }
+  return branch.id;
+}
+
+async function seedOrders(tenant, buyers, branchId) {
   const existing = await prisma.order.count({ where: { tenantId: tenant.id } });
   if (existing > 0) return 0;
   const items = await prisma.item.findMany({ where: { tenantId: tenant.id } });
@@ -75,7 +92,7 @@ async function seedOrders(tenant, buyers) {
       const tax = Math.round(subtotal * 0.05), reward = Math.round(subtotal * 0.05);
       await prisma.order.create({
         data: {
-          tenantId: tenant.id, userId: pick(buyers).id, subtotal, tax, reward, total: subtotal + tax - reward,
+          tenantId: tenant.id, branchId, userId: pick(buyers).id, subtotal, tax, reward, total: subtotal + tax - reward,
           fulfilment: pick(["pickup", "dinein", "delivery"]), status: d === 0 ? pick(["preparing", "ready", "completed"]) : "completed",
           createdAt: new Date(Date.now() - d * 86400000 - Math.floor(Math.random() * 80000000)),
           items: { create: chosen },
@@ -139,7 +156,7 @@ async function main() {
     await prisma.reward.create({ data: { tenantId: cbtl.id, title: "₹75 off your order", type: "discount", cost: 200, amount: 75 } });
     await prisma.reward.create({ data: { tenantId: cbtl.id, title: "Free Café Latte", type: "freeItem", cost: 150, itemId: "cbtl-cafe-latte", itemName: "Café Latte" } });
   }
-  const o1 = await seedOrders(cbtl, [owner1, ...c1]);
+  const o1 = await seedOrders(cbtl, [owner1, ...c1], await seedTables(cbtl, 6));
   if ((await prisma.feedback.count({ where: { tenantId: cbtl.id } })) === 0) {
     const fb = [
       ["Aarav Sharma", 5, "Loved the Original Ice Blended — perfectly balanced!"],
@@ -152,9 +169,6 @@ async function main() {
     for (const [name, rating, comment] of fb) {
       await prisma.feedback.create({ data: { tenantId: cbtl.id, name, rating, comment: comment || null } });
     }
-  }
-  if ((await prisma.table.count({ where: { tenantId: cbtl.id } })) === 0) {
-    for (let i = 1; i <= 6; i++) await prisma.table.create({ data: { tenantId: cbtl.id, label: `T${i}` } });
   }
 
   // ---- Tenant 2: Blue Tokai (a second demo café) ----
@@ -169,15 +183,9 @@ async function main() {
   if ((await prisma.reward.count({ where: { tenantId: bt.id } })) === 0) {
     await prisma.reward.create({ data: { tenantId: bt.id, title: "₹50 off", type: "discount", cost: 150, amount: 50 } });
   }
-  if ((await prisma.table.count({ where: { tenantId: bt.id } })) === 0) {
-    for (let i = 1; i <= 4; i++) await prisma.table.create({ data: { tenantId: bt.id, label: `T${i}` } });
-  }
-  const o2 = await seedOrders(bt, [owner2, ...c2]);
+  const o2 = await seedOrders(bt, [owner2, ...c2], await seedTables(bt, 4));
 
   console.log(`Done.`);
-  console.log(`  Superadmin: super@shoku.app / password`);
-  console.log(`  CBTL owner: demo@shoku.app / password  (+${o1} orders)`);
-  console.log(`  Blue Tokai owner: owner@bluetokai.app / password  (+${o2} orders)`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(async () => { await prisma.$disconnect(); });

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { clientIp, sharedLimit } from "@/lib/rateLimit";
-import { cafeOrigin } from "@/modules/access/hosts";
+import { parseHost, singleHostDemo } from "@/modules/access/hosts";
+import { cafeEntry, demoSlugs } from "@/modules/access/demo";
 
 export const dynamic = "force-dynamic";
 
@@ -21,5 +22,7 @@ export async function GET(req) {
   const slug = typed.replace(/^https?:\/\//, "").split(/[./]/)[0].replace(/[^a-z0-9-]/g, "");
   const cafe = (slug && await prisma.tenant.findUnique({ where: { slug }, select: { slug: true } }))
     || await prisma.tenant.findFirst({ where: { name: { equals: typed, mode: "insensitive" } }, select: { slug: true } });
-  return cafe ? go(cafeOrigin(cafe.slug, req.headers.get("host")) + page) : back("none");
+  const host = req.headers.get("host");
+  if (!cafe || (singleHostDemo(host) && !demoSlugs(parseHost(host)).includes(cafe.slug))) return back("none");
+  return go(cafeEntry(cafe.slug, host) + page);
 }

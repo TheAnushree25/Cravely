@@ -37,7 +37,7 @@ function Attention({ todo }) {
 
 function Income({ of }) {
   return (
-    <section aria-label="Monthly income">
+    <section className="metric-cover p-6 sm:p-8" aria-label="Monthly income">
       <p className="text-sm font-semibold text-muted">Monthly income</p>
       <p className="serif mt-2 text-[52px] font-medium leading-none tracking-tight tabular-nums sm:text-[68px]">{formatPaise(of.paise)}</p>
       <p className="mt-4 text-[15px] text-muted">{of.says}</p>
@@ -49,7 +49,7 @@ export default function DashboardPage() {
   const page = useApi("/api/super/stats", { every: 60_000 });
   return (
     <div>
-      <PageHead title="Dashboard" />
+      <PageHead title="Dashboard" note="Café activity, subscriptions and accounts that need attention." />
       <Loaded of={page}>{({ income, figures, todo }) => (
         <div className="space-y-6">
           {income && <Income of={income} />}

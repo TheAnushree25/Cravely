@@ -16,7 +16,6 @@ export const useMe = () => useContext(Me);
 export const useCan = (cap) => !!useContext(Me)?.caps?.includes(cap);
 export const useGrant = (area, write = false) => { const g = useContext(Me)?.areas?.[area]; return write ? g === "full" : !!g; };
 
-const leave = async (to) => { await signOut({ redirect: false }); window.location.assign(to); };
 
 function Nav({ groups, current, onPick, dark }) {
   return groups.map((g) => (
@@ -44,12 +43,31 @@ export default function Shell({ meUrl, login, search, navFor, homeFor, head, foo
   const router = useRouter();
   const me = useApi(meUrl);
   const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
+  async function leave() {
+    setLeaveError("");
+    setLeaving(true);
+    try {
+      await signOut({ redirect: false });
+      window.location.assign(login);
+    } catch {
+      setLeaveError("Could not sign out. Check your connection and try again.");
+      setLeaving(false);
+    }
+  }
   const signedOut = me.error?.status === 401;
   const groups = me.data ? navFor(me.data) : [];
   const home = me.data && homeFor?.(me.data);
 
   useEffect(() => { if (signedOut) window.location.assign(`${login}?next=${encodeURIComponent(path)}`); }, [signedOut, login, path]);
   useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const escape = e => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open]);
   // A role without an overview starts on its own first page.
   const away = !!home && path === "/admin" && home !== path;
   useEffect(() => { if (away) router.replace(home); }, [away, home, router]);
@@ -61,10 +79,10 @@ export default function Shell({ meUrl, login, search, navFor, homeFor, head, foo
           <div className="max-w-sm">
             <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-error-tint text-error"><Icon name="lock" size={26} /></span>
             <h1 className="text-xl font-bold">You can&apos;t open this</h1>
-            <p className="mt-2 text-sm text-muted">{me.error.message}</p>
+            <p role="alert" className="mt-2 text-sm text-muted">{leaveError || me.error.message}</p>
             <div className="mt-5 flex justify-center gap-2">
               {!me.error.status && <Button onClick={me.reload}>Try again</Button>}
-              <Button tone="plain" onClick={() => leave(login)}>Use another account</Button>
+              <Button tone="plain" disabled={leaving} onClick={leave}>Use another account</Button>
             </div>
           </div>
         </main>
@@ -75,22 +93,23 @@ export default function Shell({ meUrl, login, search, navFor, homeFor, head, foo
 
   const current = currentItem(groups, path);
   const find = search?.(me.data);
-  const menu = <Nav groups={groups} current={current} dark={dark} />;
+  const menu = <Nav groups={groups} current={current} dark={dark} onPick={() => setOpen(false)} />;
   const line = dark ? "border-white/10" : "border-line/80";
   const ground = dark ? "bg-brand-dark text-white" : "bg-canvas";
   const account = (
     <div className={`border-t ${line} p-3`}>
       <div className="px-3 pb-2"><p className="truncate text-sm font-bold">{me.data.name}</p><p className={`text-[13px] ${dark ? "text-white/60" : "text-muted"}`}>{me.data.roleLabel}</p></div>
       {foot}
-      <button type="button" onClick={() => leave(login)} className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold ${dark ? "text-white/75 hover:bg-white/10" : "text-muted hover:bg-canvas"}`}><Icon name="out" size={19} />Sign out</button>
+      {leaveError && <p role="alert" className="p-3 text-sm">{leaveError}</p>}
+      <button type="button" disabled={leaving} onClick={leave} className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold ${dark ? "text-white/75 hover:bg-white/10" : "text-muted hover:bg-canvas"}`}><Icon name="out" size={19} />{leaving ? "Signing out…" : "Sign out"}</button>
     </div>
   );
 
   return (
     <Me.Provider value={me.data}>
       <a href="#page" className={`${buttonClass()} sr-only z-50 focus:not-sr-only focus:fixed focus:left-4 focus:top-4`}>Skip to the page</a>
-      <div className="console min-h-dvh lg:flex">
-        <aside className={`sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r ${line} ${ground} lg:flex`}>
+      <div className={`console min-h-dvh lg:flex ${dark ? "platform" : "cafe-console"}`}>
+        <aside className={`sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r ${line} ${ground} lg:flex`}>
           <div className="px-5 pb-3 pt-5">{head}</div>
           <nav aria-label="Console" className="min-h-0 flex-1 overflow-y-auto p-3">{find && <Search dark={dark} {...find} />}{menu}</nav>
           {account}
@@ -110,9 +129,9 @@ export default function Shell({ meUrl, login, search, navFor, homeFor, head, foo
           </div>
         )}
 
-        <div className="min-w-0 flex-1">
+        <div className="console-pages min-w-0 flex-1">
           {banner?.(me.data)}
-          <main id="page" tabIndex={-1} className="mx-auto w-full max-w-[1200px] px-4 py-6 outline-none has-[[data-wide]]:max-w-none sm:px-6 lg:px-9 lg:py-9">{away ? <Loading /> : children}</main>
+          <main key={path} id="page" tabIndex={-1} className="mx-auto w-full max-w-[1200px] px-4 py-6 outline-none has-[[data-wide]]:max-w-none sm:px-6 lg:px-9 lg:py-9">{away ? <Loading /> : children}</main>
         </div>
       </div>
     </Me.Provider>

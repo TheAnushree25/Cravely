@@ -65,6 +65,19 @@ describe("host parsing", () => {
       expect(safeReturnUrl(bad, base), bad).toBe(base);
     }
   });
+  it("serves the default café on a single Vercel hostname", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXTAUTH_URL", "https://cravely.vercel.app");
+    vi.stubEnv("VERCEL_URL", "cravely-git-main.vercel.app");
+    vi.stubEnv("BASE_DOMAIN", "shoku.maplestudios.co.in");
+    vi.stubEnv("PLATFORM_HOST", "super.shoku.maplestudios.co.in");
+    expect(parseHost("cravely.vercel.app", opts)).toMatchObject({ kind: "demo", slug: "cbtl" });
+    expect(parseHost("cravely-git-main.vercel.app", opts)).toMatchObject({ kind: "demo", slug: "cbtl" });
+    expect(parseHost("evil.example", opts).kind).toBe("unknown");
+    expect(parseHost("shoku.maplestudios.co.in", opts).kind).toBe("apex");
+    expect(parseHost("cbtl.shoku.maplestudios.co.in", opts).kind).toBe("cafe");
+    expect(cafeOrigin("cbtl", "cravely.vercel.app")).toBe("https://cravely.vercel.app");
+  });
   it("allows only local return paths", () => {
     expect(safeLocalPath("/admin")).toBe("/admin");
     expect(safeLocalPath("https://evil.example")).toBe("/");

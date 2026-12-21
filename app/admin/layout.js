@@ -1,5 +1,7 @@
 "use client";
 
+import "../workspaces.css";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AnnouncementBanner from "@/components/admin/AnnouncementBanner";

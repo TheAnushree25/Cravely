@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { encryptionEnabled, encryptSecret } from "@/lib/crypto";
-import { cafeOrigin } from "@/modules/access/hosts";
+import { cafeEntry } from "@/modules/access/demo";
 import { cleanEmail } from "@/modules/access/password";
 import { normaliseRole, platformCan, ROLE_LABEL } from "@/modules/access/rules";
 import { checkColour } from "@/modules/branding/variants";
@@ -138,7 +138,7 @@ export async function cafeOverview(person, id, host) {
     state === "suspended" ? lastSuspension(prisma, tenantId) : null,
   ]);
   return {
-    id: cafe.id, name: cafe.name, state, address: cafe.address || "", url: cafeOrigin(cafe.slug, host), since: cafe.createdAt, openedAt: cafe.onboardedAt,
+    id: cafe.id, name: cafe.name, state, address: cafe.address || "", url: cafeEntry(cafe.slug, host), since: cafe.createdAt, openedAt: cafe.onboardedAt,
     phone: cafe.contactPhone || "", email: cafe.contactEmail || "", brandHex: cafe.brandHex, darkHex: cafe.darkHex, storeName: cafe.storeName || "",
     switches: Object.fromEntries(SWITCHES.map((s) => [s.key, cafe[s.key]])),
     ai: { model: cafe.aiModel || "", baseUrl: cafe.aiBaseUrl || "", keySet: !!cafe.aiApiKey }, rev: cafe.settingsRev,
