@@ -34,6 +34,9 @@ export function placeFor(kind, path) {
     return { go: "next" };
   }
   if (kind === "cafe" && platformPath) return call ? { go: "refuse" } : { go: "rewrite", to: "/unknown-host" };
+  // A first Vercel deploy has no public website address yet, so the front page for café
+  // owners opens at /for-cafes there. Its front door stays the café's menu.
+  if (kind === "demo" && path === "/for-cafes") return { go: "rewrite", to: "/" };
   if (path === "/") return { go: "rewrite", to: "/menu" };
   return { go: "next" };
 }

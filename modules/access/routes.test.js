@@ -39,5 +39,7 @@ describe("pages by address", () => {
     expect(go("demo", "/super")).toBe("next");
     expect(go("demo", "/admin")).toBe("next");
     expect(go("demo", "/")).toBe("rewrite /menu");
+    expect(go("demo", "/for-cafes")).toBe("rewrite /");
+    expect(go("cafe", "/for-cafes")).toBe("next");
   });
 });
