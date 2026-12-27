@@ -73,7 +73,7 @@ export async function tillMenu(db, { tenantId, branchId }) {
   return {
     categories: categories.filter((c) => used.has(c.id)),
     items: items.map((i) => ({
-      id: i.id, name: i.name, img: i.img, categoryId: i.categoryId, veg: i.veg, available: i.available && !(i.type === "merch" && i.stockQty === 0),
+      id: i.id, name: i.name, desc: (i.desc || "").slice(0, 160), img: i.img, categoryId: i.categoryId, veg: i.veg, available: i.available && !(i.type === "merch" && i.stockQty === 0),
       price: i.sizes?.length ? Math.min(...i.sizes.map((s) => Number(s.price))) : i.price,
       sizes: (i.sizes || []).map((s) => ({ name: s.name, price: Number(s.price) })), milk: i.type !== "merch" && takesMilk(i),
     })),

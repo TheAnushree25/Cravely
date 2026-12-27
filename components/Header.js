@@ -6,8 +6,8 @@ import { Logo } from "./diner/ThemeSlots";
 import TableBanner from "./diner/table/TableBanner";
 import { useBack, useCart } from "./Providers";
 
-// The top of the menu: where this phone orders from, and the search.
-export default function Header({ brand, search, onSearch }) {
+// The top of the menu: where this phone orders from, and the search. `extra` sits at the end of the first row.
+export default function Header({ brand, search, onSearch, extra = null }) {
   const { table, branch } = useCart();
   return (
     <header className="sticky top-0 z-30 bg-white/90 px-5 pb-3 pt-3 backdrop-blur-md">
@@ -16,6 +16,7 @@ export default function Header({ brand, search, onSearch }) {
         <div className="min-w-0 flex-1">
           {table ? <TableBanner /> : branch && <p className="truncate text-[15px] font-semibold">Pickup<span className="block truncate text-[13px] font-normal text-muted">{branch}</span></p>}
         </div>
+        {extra}
       </div>
       <label className="mt-2.5 flex min-h-12 items-center gap-3 rounded-2xl bg-ink/[.05] pl-4 pr-1 text-muted focus-within:ring-2 focus-within:ring-brand/30">
         <Icon name="search" />

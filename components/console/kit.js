@@ -22,11 +22,11 @@ export const LinkButton = ({ tone = "main", small, className = "", ...rest }) =>
 
 export function PageHead({ title, note, back, children }) {
   return (
-    <header className="page-head mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+    <header className="page-head mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="min-w-0">
-        {back && <Link href={back.href} className="mb-1 inline-block text-sm font-semibold text-brand-dark hover:underline">← {back.label}</Link>}
-        <h1 className="text-[28px] leading-tight [overflow-wrap:anywhere] sm:text-[34px]">{title}</h1>
-        {note && <p className="mt-1.5 max-w-2xl text-[15px] text-muted">{note}</p>}
+        {back && <Link href={back.href} className="mb-1.5 inline-flex items-center gap-1 text-[13px] font-medium text-brand-dark hover:underline">← {back.label}</Link>}
+        <h1 className="text-[26px] leading-tight [overflow-wrap:anywhere] sm:text-[30px]">{title}</h1>
+        {note && <p className="mt-1 max-w-2xl text-sm text-muted">{note}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>
@@ -40,7 +40,7 @@ export function Field({ label, hint, error, children, className = "" }) {
   const control = isValidElement(children) ? cloneElement(children, { id: children.props.id || id, "aria-describedby": told, "aria-invalid": error ? true : undefined }) : children;
   return (
     <div className={className}>
-      <label htmlFor={children?.props?.id || id} className="mb-1.5 block text-sm font-semibold">{label}</label>
+      <label htmlFor={children?.props?.id || id} className="mb-1.5 block text-[13px] font-medium">{label}</label>
       {control}
       {error ? <p id={`${id}-e`} role="alert" className="mt-1 text-[13px] font-medium text-error">{error}</p>
         : hint ? <p id={`${id}-h`} className="mt-1 text-[13px] text-muted">{hint}</p> : null}
@@ -56,7 +56,7 @@ export function Check({ label, hint, className = "", ...rest }) {
   return (
     <label className={`flex min-h-11 cursor-pointer items-start gap-3 py-2.5 text-sm has-[:disabled]:cursor-default has-[:disabled]:opacity-60 ${className}`}>
       <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[rgb(var(--brand))]" {...rest} />
-      <span><span className="font-semibold">{label}</span>{hint && <span className="block text-[13px] text-muted">{hint}</span>}</span>
+      <span><span className="font-medium">{label}</span>{hint && <span className="block text-[13px] text-muted">{hint}</span>}</span>
     </label>
   );
 }
@@ -66,11 +66,11 @@ const PILLS = {
   warn: "bg-amber-50 text-amber-800",
   bad: "bg-error-tint text-error",
   info: "bg-blue-50 text-blue-800",
-  brand: "bg-brand-tint text-brand-dark",
-  calm: "bg-line/50 text-ink/75",
+  brand: "bg-accent text-brand-dark",
+  calm: "bg-line/70 text-ink/70",
 };
 export const Pill = ({ tone = "calm", children }) => (
-  <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${PILLS[tone] || PILLS.calm}`}>{children}</span>
+  <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${PILLS[tone] || PILLS.calm}`}>{children}</span>
 );
 
 export function Card({ title, note, action, children, className = "", flush }) {
@@ -78,7 +78,7 @@ export function Card({ title, note, action, children, className = "", flush }) {
     <section className={`sheet overflow-hidden ${className}`}>
       {(title || action) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-1 pt-5">
-          <div><h2 className="font-sans text-[15px] font-bold">{title}</h2>{note && <p className="mt-0.5 text-[13px] text-muted">{note}</p>}</div>
+          <div><h2 className="text-base">{title}</h2>{note && <p className="mt-0.5 text-[13px] text-muted">{note}</p>}</div>
           {action}
         </div>
       )}
@@ -90,8 +90,8 @@ export function Card({ title, note, action, children, className = "", flush }) {
 export function Figure({ label, value, note, tone }) {
   return (
     <div className="figure sheet p-5">
-      <p className="text-[13px] font-semibold text-muted">{label}</p>
-      <p className={`mt-2 font-serif text-[32px] font-medium leading-none tracking-tight tabular-nums ${tone === "bad" ? "text-error" : "text-ink"}`}>{value}</p>
+      <p className="text-[13px] font-medium text-muted">{label}</p>
+      <p className={`mt-3 font-serif text-[30px] leading-none tabular-nums ${tone === "bad" ? "text-error" : "text-ink"}`}>{value}</p>
       {note && <p className="mt-2 text-[13px] text-muted">{note}</p>}
     </div>
   );
@@ -100,10 +100,10 @@ export function Figure({ label, value, note, tone }) {
 // Views of the same list. `items` = [{ id, label, count? }]
 export function Tabs({ label, items, value, onChange }) {
   return (
-    <div role="group" aria-label={label} className="no-scrollbar inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-ink/[.055] p-1">
+    <div role="group" aria-label={label} className="no-scrollbar shadow-soft inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-white p-1">
       {items.map((t) => (
         <button key={t.id} type="button" aria-pressed={value === t.id} onClick={() => onChange(t.id)}
-          className={`min-h-9 shrink-0 rounded-full px-4 text-sm font-semibold transition duration-150 ${value === t.id ? "bg-white text-ink shadow-[0_1px_2px_rgb(74_14_31/.12),0_4px_12px_-6px_rgb(74_14_31/.25)]" : "text-muted hover:text-ink"}`}>
+          className={`min-h-9 shrink-0 rounded-lg px-4 text-sm font-medium transition duration-150 ${value === t.id ? "bg-brand-tint text-brand-dark ring-1 ring-inset ring-brand/30" : "text-muted hover:bg-canvas hover:text-ink"}`}>
           {t.label}{t.count !== undefined && <span className={`ml-1.5 tabular-nums ${value === t.id ? "text-brand" : "opacity-70"}`}>{t.count}</span>}
         </button>
       ))}
@@ -117,8 +117,8 @@ export function Tabs({ label, items, value, onChange }) {
 export function Table({ label, columns, rows, rowKey = (r) => r.id, href, onOpen, empty }) {
   if (!rows.length) return empty || <Empty title="Nothing here yet" />;
   const show = (c, row) => (c.cell ? c.cell(row) : row[c.key]);
-  const way = (c, row) => href ? <Link href={href(row)} className="font-bold text-ink underline-offset-2 hover:underline">{show(c, row)}</Link>
-    : onOpen ? <button type="button" onClick={() => onOpen(row)} className="text-left font-bold text-ink underline-offset-2 hover:underline">{show(c, row)}</button>
+  const way = (c, row) => href ? <Link href={href(row)} className="font-semibold text-ink underline-offset-2 hover:underline">{show(c, row)}</Link>
+    : onOpen ? <button type="button" onClick={() => onOpen(row)} className="text-left font-semibold text-ink underline-offset-2 hover:underline">{show(c, row)}</button>
     : show(c, row);
   const [first, ...rest] = columns.filter((c) => c.phone !== false);
   const right = rest.find((c) => c.end);
@@ -144,7 +144,7 @@ export function Table({ label, columns, rows, rowKey = (r) => r.id, href, onOpen
         <table className="w-full min-w-[600px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-line/80">
-              {columns.map((c) => <th key={c.key} scope="col" className={`whitespace-nowrap px-5 pb-2.5 pt-4 text-[12.5px] font-semibold text-muted ${c.end ? "text-right" : ""}`}>{c.label}</th>)}
+              {columns.map((c) => <th key={c.key} scope="col" className={`whitespace-nowrap px-5 pb-3 pt-4 text-[12.5px] font-medium text-muted ${c.end ? "text-right" : ""}`}>{c.label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -166,7 +166,7 @@ export function Table({ label, columns, rows, rowKey = (r) => r.id, href, onOpen
 export function More({ label = "More options", open, children }) {
   return (
     <details open={open} className="group">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-brand-dark [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-brand-dark [&::-webkit-details-marker]:hidden">
         <span aria-hidden className="text-lg leading-none transition-transform duration-150 group-open:rotate-90">›</span>{label}
       </summary>
       <div className="space-y-4 pb-2 pt-2">{children}</div>
@@ -196,18 +196,29 @@ export function Photo({ src, alt = "", className = "h-12 w-12 rounded-xl" }) {
 // Initials, a name and a line under it: the first column of every list of people.
 export const Person = ({ name, note }) => (
   <span className="flex items-center gap-3">
-    <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-tint text-[13px] font-bold text-brand-dark">
+    <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-[13px] font-semibold text-brand-dark">
       {String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase()}
     </span>
     <span className="min-w-0"><span className="block">{name}</span>{note && <span className="block text-[13px] font-normal text-muted">{note}</span>}</span>
   </span>
 );
 
+// The bell at the top of a console: a dot while something waits behind it.
+export function BellButton({ count = 0, label, onClick }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={count ? `${label}, ${count} new` : label}
+      className="shadow-soft relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-ink/80 transition-colors duration-150 hover:text-brand">
+      <Icon name="bell" size={21} />
+      {count > 0 && <span aria-hidden className="bell-dot absolute right-[11px] top-[10px] h-2.5 w-2.5 rounded-full bg-[#E5484D]" />}
+    </button>
+  );
+}
+
 export function Empty({ title, children, action }) {
   return (
     <div className="px-6 py-14 text-center">
       <Cup />
-      <p className="mt-4 font-serif text-xl font-medium">{title}</p>
+      <p className="mt-4 text-lg font-semibold">{title}</p>
       {children && <p className="mx-auto mt-1 max-w-sm text-sm text-muted">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -263,7 +274,7 @@ export function Panel({ open, onClose, title, note, small, children, footer }) {
       {open && (
         <div className={`flex flex-col ${small ? "max-h-[85dvh]" : "h-full"}`}>
           <div className={`flex justify-between gap-4 px-6 pb-3 pt-5 ${note ? "items-start" : "items-center"}`}>
-            <div className="min-w-0"><h2 id={id} className="text-[22px] font-medium leading-snug [overflow-wrap:anywhere]">{title}</h2>{note && <p className="mt-0.5 text-sm text-muted">{note}</p>}</div>
+            <div className="min-w-0"><h2 id={id} className="text-xl leading-snug [overflow-wrap:anywhere]">{title}</h2>{note && <p className="mt-0.5 text-sm text-muted">{note}</p>}</div>
             <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-canvas hover:text-ink"><Icon name="close" size={20} /></button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-2">{children}</div>
@@ -299,7 +310,7 @@ export function useNote() {
   useEffect(() => { if (!text) return; const t = setTimeout(() => setText(""), 5000); return () => clearTimeout(t); }, [text]);
   const node = (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
-      {text && <p className="fade-up rounded-full bg-ink px-5 py-3 text-sm font-semibold text-white shadow-pop">{text}</p>}
+      {text && <p className="fade-up rounded-2xl bg-ink px-5 py-3 text-sm font-medium text-white shadow-pop">{text}</p>}
     </div>
   );
   return [node, setText];

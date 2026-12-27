@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { queryString } from "@/components/console/api";
+import Icon from "@/components/console/Icon";
 import { Button, Empty } from "@/components/console/kit";
 import { EmptyMenu, Hero, ItemCard } from "@/components/diner/ThemeSlots";
+import Showcase from "@/components/diner/menu/Showcase";
 import Header from "@/components/Header";
 import { AddButton, PhotoCard, priceText, VegMark } from "@/components/ProductCard";
 import { DIET_FILTERS, DIET_META, matchesSearch } from "@/lib/foodIntel";
@@ -44,7 +46,8 @@ const Rail = ({ children }) => <div className="no-scrollbar -mx-5 mt-4 flex snap
 export default function MenuView({ brand, categories, items, banners, closed }) {
   // What is shown is part of the address, so a link keeps it and so does coming back.
   const params = useSearchParams();
-  const [shown, setShown] = useState({ cat: params.get("cat") || "", diet: params.get("diet") || "", q: params.get("q") || "" });
+  // `view` is "list" for the whole menu at once; otherwise it opens one item at a time.
+  const [shown, setShown] = useState({ cat: params.get("cat") || "", diet: params.get("diet") || "", q: params.get("q") || "", view: params.get("view") === "list" ? "list" : "" });
   function show(change) {
     const next = { ...shown, ...change };
     setShown(next);
@@ -56,14 +59,29 @@ export default function MenuView({ brand, categories, items, banners, closed }) 
   const diet = diets.includes(shown.diet) ? shown.diet : "";
   const narrowed = cat || diet || q.trim();
 
-  const found = items.filter((i) => (!cat || i.category === cat) && (!diet || i.diet.includes(diet)) && matchesSearch(i, q));
-  const groups = categories.map((c) => ({ ...c, items: found.filter((i) => i.category === c.id) })).filter((c) => c.items.length);
+  const found = useMemo(() => items.filter((i) => (!cat || i.category === cat) && (!diet || i.diet.includes(diet)) && matchesSearch(i, q)), [items, cat, diet, q]);
+  const groups = useMemo(() => categories.map((c) => ({ ...c, items: found.filter((i) => i.category === c.id) })).filter((c) => c.items.length), [categories, found]);
+  const inOrder = useMemo(() => groups.flatMap((c) => c.items), [groups]);
   const signatures = items.filter((i) => i.signature && i.img && (i.available || i.paused));
   const look = themeOf(brand.theme).itemCard;
 
+  if (!shown.view && items.length > 0) {
+    return (
+      <AppShell fill>
+        <Showcase brand={brand} items={inOrder} closed={closed} q={q} cat={cat} diet={diet} diets={diets}
+          categories={categories.filter((c) => items.some((i) => i.category === c.id))} onShow={show} />
+      </AppShell>
+    );
+  }
   return (
     <AppShell>
-      <Header brand={brand} search={q} onSearch={(text) => show({ q: text })} />
+      <Header brand={brand} search={q} onSearch={(text) => show({ q: text })}
+        extra={items.length > 0 && (
+          <button type="button" onClick={() => show({ view: "" })} aria-label="See the menu one item at a time"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-ink/[.05] px-4 text-sm font-semibold transition-colors duration-150 hover:bg-ink/10">
+            <Icon name="picture" size={18} />Swipe
+          </button>
+        )} />
       <main className="px-5 pb-12 pt-5">
         {!narrowed && (
           <Hero brand={brand} photo={signatures[0]?.img || items.find((i) => i.img)?.img} line="What would you like today?">

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BillSheet from "@/components/admin/pos/BillSheet";
 import ManagerApproval from "@/components/admin/pos/ManagerApproval";
 import OpenTill from "@/components/admin/pos/OpenTill";
 import RecentBills from "@/components/admin/pos/RecentBills";
-import TakePayment from "@/components/admin/pos/TakePayment";
+import TakePayment, { keepWay, lastWay } from "@/components/admin/pos/TakePayment";
 import TillSearch from "@/components/admin/pos/TillSearch";
 import { newKey, queryString, send, useApi, useSettled } from "@/components/console/api";
 import { Button, buttonClass, Loaded, PageHead, Panel, useNote } from "@/components/console/kit";
@@ -20,7 +20,7 @@ const asked = (branchId, bill) => ({
 });
 const keep = (branchId, bill) => { try { sessionStorage.setItem(`cravely:bill:${branchId}`, JSON.stringify(bill)); } catch { /* private window */ } };
 
-function Till({ data, branchId, reload }) {
+function Till({ data, branchId, reload, head }) {
   const [bill, setBill] = useState(EMPTY);
   const [view, setView] = useState(null); // the bill with the prices of the server, and which bill it belongs to
   const [error, setError] = useState("");
@@ -29,7 +29,10 @@ function Till({ data, branchId, reload }) {
   const [approval, setApproval] = useState({});
   const [sold, setSold] = useState(null);
   const [panel, setPanel] = useState("");
+  const [way, setWay] = useState("cash");
   const [note, say] = useNote();
+  const pictures = useMemo(() => Object.fromEntries(data.items.map((i) => [i.id, i.img])), [data]);
+  useEffect(() => { setWay(lastWay()); }, []);
   const attempt = useRef({ sign: "", key: "" });
 
   useEffect(() => { try { const kept = JSON.parse(sessionStorage.getItem(`cravely:bill:${branchId}`)); if (kept?.lines) setBill(kept); } catch { /* nothing kept */ } }, [branchId]);
@@ -72,14 +75,16 @@ function Till({ data, branchId, reload }) {
 
   const counts = {};
   for (const l of bill.lines) counts[l.id] = (counts[l.id] || 0) + l.qty;
-  const sheet = <BillSheet bill={bill} view={view} limit={data.discountLimit} stale={stale} error={paying ? "" : error} onQty={setQty} onChange={change} onCharge={() => { setError(""); setPaying(true); }} onClear={clear} />;
+  const sheet = <BillSheet bill={bill} view={view} limit={data.discountLimit} stale={stale} error={paying ? "" : error} pictures={pictures} way={way} onWay={(w) => { setWay(w); keepWay(w); }}
+    onQty={setQty} onChange={change} onCharge={() => { setError(""); setPaying(true); }} onClear={clear} onRecent={() => setPanel("recent")} />;
   const items = bill.lines.reduce((n, l) => n + l.qty, 0);
 
   return (
     <>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <TillSearch menu={data} counts={counts} onAdd={add} />
-        <aside aria-label="Bill" className="sheet sticky top-6 hidden max-h-[calc(100dvh-3rem)] min-h-[420px] flex-col lg:flex">{sheet}</aside>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0">{head}<TillSearch menu={data} counts={counts} onAdd={add} /></div>
+        {/* Starts level with the page title, so the whole bill and its Charge button fit on screen. */}
+        <aside aria-label="Bill" className="sheet sticky top-[92px] hidden max-h-[calc(100dvh-108px)] min-h-[480px] flex-col lg:flex">{sheet}</aside>
       </div>
       {items > 0 && (
         <div className="sticky bottom-4 z-20 mt-5 lg:hidden">
@@ -87,9 +92,9 @@ function Till({ data, branchId, reload }) {
         </div>
       )}
       <Panel open={panel === "bill"} onClose={() => setPanel("")} title="This bill"><div className="-mx-6 flex min-h-full flex-col">{panel === "bill" && sheet}</div></Panel>
-      <Button tone="quiet" className="mt-6" onClick={() => setPanel("recent")}>Recent bills</Button>
+      <Button tone="quiet" className="mt-6 lg:hidden" onClick={() => setPanel("recent")}>Recent bills</Button>
 
-      <TakePayment open={paying} total={view?.total || 0} busy={busy} error={paying ? error : ""} onTake={charge} onClose={() => setPaying(false)}
+      <TakePayment open={paying} total={view?.total || 0} busy={busy} error={paying ? error : ""} method={way} onMethod={setWay} onTake={charge} onClose={() => setPaying(false)}
         ready={!view?.needsApproval || !!(approval.approverId && approval.pin)}>
         {paying && view?.needsApproval && <ManagerApproval branchId={branchId} cap="till.discount.over" value={approval} onChange={setApproval} />}
       </TakePayment>
@@ -100,7 +105,7 @@ function Till({ data, branchId, reload }) {
         {sold && (
           <div className="pb-2 text-center">
             <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-green-50 text-green-700"><Icon name="check" size={32} /></span>
-            <p className="mt-5 font-serif text-[44px] font-medium leading-none tabular-nums">{formatINR(sold.total)}</p>
+            <p className="mt-5 font-serif text-[42px] leading-none tabular-nums">{formatINR(sold.total)}</p>
             <p className="mt-2 text-muted">Paid. Order <b className="text-ink">{sold.orderNo}</b></p>
             {sold.points > 0 && <p className="mt-1 text-sm text-muted">{sold.customer} earned {sold.points} points.</p>}
           </div>
@@ -115,11 +120,13 @@ function Till({ data, branchId, reload }) {
 export default function TillPage() {
   const [branchId, picker] = useOutlet();
   const till = useApi(branchId ? `/api/pos/bill${queryString({ branchId })}` : null, { every: 60_000 });
+  const head = <PageHead title="Till">{picker}</PageHead>;
+  // With a shift open the title sits in the menu column, beside the bill.
   return (
     <div data-wide>
-      <PageHead title="Till">{picker}</PageHead>
+      {!till.data?.shiftOpen && head}
       <Loaded of={till}>
-        {(data) => (data.shiftOpen ? <Till key={data.branch.id} data={data} branchId={data.branch.id} reload={till.reload} /> : <OpenTill branchId={data.branch.id} onDone={till.reload} />)}
+        {(data) => (data.shiftOpen ? <Till key={data.branch.id} data={data} branchId={data.branch.id} reload={till.reload} head={head} /> : <OpenTill branchId={data.branch.id} onDone={till.reload} />)}
       </Loaded>
     </div>
   );

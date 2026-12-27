@@ -73,7 +73,8 @@ test("two phones, counter service, private tracking and table switch", async ({ 
     await expect(page.getByText("Matcha latte").first()).toBeVisible();
     await expect(page.getByText("Table T7").first()).toBeVisible();
     await capture("menu");
-    await page.getByRole("button", { name: /add/i }).first().click();
+    // The menu opens one item at a time; "Get it" puts the one in the middle in the bag.
+    await page.getByRole("button", { name: "Get it" }).click();
     await page.getByRole("link", { name: /view bag/i }).click();
     await page.getByRole("button", { name: "Checkout" }).click();
     await page.getByLabel("Mobile number").fill("9876501234");

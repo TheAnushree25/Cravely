@@ -30,7 +30,7 @@ function Phone({ brand, view, items }) {
   const add = <span className="inline-flex min-h-11 items-center rounded-xl border border-brand bg-brand-tint px-5 text-sm font-bold text-brand-dark">Add</span>;
   return (
     <div className="mx-auto w-full max-w-[390px] rounded-[2.9rem] bg-ink p-3 shadow-pop">
-      <div inert="" style={look} className="h-[clamp(480px,calc(100dvh-11rem),700px)] overflow-hidden rounded-[2.2rem] bg-[#fefdf6] text-ink">
+      <div inert style={look} className="brand-look h-[clamp(480px,calc(100dvh-11rem),700px)] overflow-hidden rounded-[2.2rem] bg-[#fefdf6] text-ink">
         <div className="flex items-center gap-3 border-b border-line/70 px-5 pb-3 pt-5"><Logo brand={brand} /><span className="truncate text-sm font-semibold">{brand.storeName || brand.name}</span></div>
         <div className="px-5 pt-5">
           {view === "menu" && <>

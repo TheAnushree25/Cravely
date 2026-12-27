@@ -76,7 +76,7 @@ function Form({ plans, cafes }) {
             </div>
             <div className="md:col-span-2">
               <p className="mb-2 text-[13px] text-muted">How cafés see it</p>
-              <div inert="" className="overflow-hidden rounded-2xl"><NewsLine title={form.title || "Title"} body={form.body || "Your message"} /></div>
+              <div inert className="overflow-hidden rounded-2xl"><NewsLine title={form.title || "Title"} body={form.body || "Your message"} /></div>
             </div>
           </Step>
           <Step title="When it goes out">

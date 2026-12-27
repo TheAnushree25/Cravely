@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { safeLocalPath } from "@/modules/access/hosts";
 import { signInMessage } from "@/modules/access/messages";
+import { consoleFont } from "./font";
 import { Button, Field, Input } from "./kit";
 
 // The password sign-in of both consoles.
@@ -30,11 +31,11 @@ export default function SignIn({ title, note, home, wrong, children }) {
   }
 
   return (
-    <main className="entry">
+    <main className={`entry ${consoleFont.variable}`}>
       <div className="entry-panel">
         {children}
         <form onSubmit={submit} method="post" className="space-y-2">
-          <h1 className="text-4xl font-medium">{title}</h1>
+          <h1 className="text-[32px] leading-tight">{title}</h1>
           {note && <p className="mt-1 text-sm text-muted">{note}</p>}
           {joined && <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Your password is set. Sign in to start.</p>}
           <Field label="Email" className="mt-5"><Input type="email" name="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>

@@ -69,8 +69,8 @@ export function SearchBox({ url, onPick, autoFocus, start = "", hint = "Search" 
   );
 }
 
-// The button in a console's menu, and the box it opens. Ctrl+K (or ⌘K) does the same.
-export default function Search({ url, dark, hint }) {
+// The search box at the top of a console, and the box it opens. Ctrl+K (or ⌘K) does the same.
+export default function Search({ url, hint }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   useEffect(() => {
@@ -81,8 +81,8 @@ export default function Search({ url, dark, hint }) {
   useEffect(() => { const d = box.current; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); }, [open]);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`mb-4 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-3 text-sm ${dark ? "border-white/20 text-white/70 hover:bg-white/10" : "border-line bg-white text-muted hover:border-ink/25"}`}>
-        <span className="flex min-w-0 items-center gap-2.5"><Icon name="search" size={18} /><span className="truncate">Search</span></span><kbd className="shrink-0 whitespace-nowrap font-sans text-[12px] opacity-60">Ctrl K</kbd>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`${hint} (Ctrl K)`} className="shadow-soft flex h-11 min-w-11 items-center justify-center gap-3 rounded-xl bg-white px-3 text-sm text-muted transition-colors duration-150 hover:text-ink xl:w-60 xl:justify-between xl:pl-4 2xl:w-72">
+        <span className="hidden truncate xl:inline">{hint}…</span><Icon name="search" size={19} className="text-ink/70" />
       </button>
       <dialog ref={box} aria-label={hint} onCancel={(e) => { e.preventDefault(); setOpen(false); }} onMouseDown={(e) => { if (e.target === box.current) setOpen(false); }}
         className="mx-auto mt-[10dvh] max-h-[75dvh] w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-white p-0 text-ink shadow-pop backdrop:bg-ink/30 backdrop:backdrop-blur-[2px]">

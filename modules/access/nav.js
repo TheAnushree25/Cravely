@@ -2,9 +2,10 @@ import { can, platformCan } from "./rules";
 
 // The menus of both consoles. Every entry names the right it needs, the same one the page's
 // own data asks for, so nobody is shown a page that would only refuse them.
-// `pos` entries appear when the café has the till add-on.
+// `pos` entries appear when the café has the till add-on. A group's `short` name and `icon` make
+// its tile in the side rail.
 const CAFE = [
-  { group: "Today", items: [
+  { group: "Today", short: "Today", icon: "home", items: [
     { href: "/admin", label: "Overview", icon: "home", cap: "dashboard.view" },
     { href: "/admin/orders", label: "Live orders", icon: "orders", cap: "orders.view" },
     { href: "/admin/kot", label: "Kitchen", icon: "kitchen", cap: "orders.advance" },
@@ -13,12 +14,12 @@ const CAFE = [
     { href: "/admin/pos/day-end", label: "Day close", icon: "cash", cap: "till.dayend", pos: true },
     { href: "/admin/orders/all", label: "Past orders", icon: "list", cap: "orders.view" },
   ] },
-  { group: "Menu & tables", items: [
+  { group: "Menu & tables", short: "Menu", icon: "menu", items: [
     { href: "/admin/menu", label: "Menu", icon: "menu", cap: "menu.write" },
     { href: "/admin/menu/availability", label: "Sold out", icon: "switch", cap: "menu.availability.off" },
     { href: "/admin/tables", label: "Tables & QR", icon: "qr", cap: "floor.layout" },
   ] },
-  { group: "Guests", items: [
+  { group: "Guests", short: "Guests", icon: "people", items: [
     { href: "/admin/customers", label: "Customers", icon: "people", cap: "customers.view" },
     { href: "/admin/feedback", label: "Feedback", icon: "star", cap: "feedback.view" },
     { href: "/admin/loyalty", label: "Loyalty", icon: "gift", cap: "loyalty" },
@@ -27,14 +28,14 @@ const CAFE = [
     { href: "/admin/shares", label: "Shared posts", icon: "camera", cap: "marketing" },
     { href: "/admin/banners", label: "Banners", icon: "picture", cap: "marketing" },
   ] },
-  { group: "Business", items: [
+  { group: "Business", short: "Business", icon: "chart", items: [
     { href: "/admin/analytics", label: "Analytics", icon: "chart", cap: "analytics.view" },
     { href: "/admin/analytics/branches", label: "Compare outlets", icon: "compare", cap: "analytics.compare" },
     { href: "/admin/branches", label: "Outlets", icon: "store", cap: "branch.view" },
     { href: "/admin/staff", label: "Team", icon: "team", cap: "staff.view" },
     { href: "/admin/audit", label: "Activity", icon: "history", cap: "activity.view" },
   ] },
-  { group: "Set up", items: [
+  { group: "Set up", short: "Set up", icon: "settings", items: [
     { href: "/admin/branding", label: "Branding", icon: "palette", cap: "brand" },
     { href: "/admin/settings", label: "Settings", icon: "settings", cap: "settings" },
     { href: "/admin/pos/settings", label: "Till & tax", icon: "receipt", cap: "till.dayend", pos: true },
@@ -44,25 +45,25 @@ const CAFE = [
 ];
 
 const PLATFORM = [
-  { group: "Overview", items: [
+  { group: "Overview", short: "Overview", icon: "home", items: [
     { href: "/super", label: "Dashboard", icon: "home" },
     { href: "/super/analytics", label: "Analytics", icon: "chart", area: "analytics" },
   ] },
-  { group: "Customers", items: [
+  { group: "Customers", short: "Cafés", icon: "store", items: [
     { href: "/super/cafes", label: "Cafés", icon: "store", area: "cafes" },
     { href: "/super/leads", label: "Leads", icon: "inbox", area: "leads" },
     { href: "/super/users", label: "People", icon: "people", area: "users" },
   ] },
-  { group: "Money", items: [
+  { group: "Money", short: "Money", icon: "cash", items: [
     { href: "/super/billing", label: "Billing", icon: "receipt", area: "billing" },
     { href: "/super/plans", label: "Plans", icon: "card", area: "plans" },
   ] },
-  { group: "Care", items: [
+  { group: "Care", short: "Care", icon: "help", items: [
     { href: "/super/support", label: "Support", icon: "help", area: "support" },
     { href: "/super/announcements", label: "Announcements", icon: "megaphone", area: "announcements" },
     { href: "/super/health", label: "Health", icon: "pulse", area: "health" },
   ] },
-  { group: "Platform", items: [
+  { group: "Platform", short: "Platform", icon: "settings", items: [
     { href: "/super/team", label: "Team", icon: "team", area: "team" },
     { href: "/super/audit", label: "Audit log", icon: "history", area: "audit" },
     { href: "/super/settings", label: "Settings", icon: "settings", area: "settings" },

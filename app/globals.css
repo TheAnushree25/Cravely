@@ -24,6 +24,10 @@
   --muted: 129 87 95;          /* #81575F — ink at 69% on paper (5:1+ on paper, white and the tints) */
   --line: 233 224 213;         /* #E9E0D5 — ink 11% on paper */
 
+  /* The storefront's type, kept under a second name: the consoles use their own type
+     (app/workspaces.css) and give these back to the previews of a café's pages. */
+  --font-sans-base: var(--font-sans);
+  --font-serif-base: var(--font-serif);
 }
 
 * { -webkit-tap-highlight-color: transparent; }
@@ -43,9 +47,7 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-/* The consoles: quieter paper than the storefront, so white sheets and photos stand out. */
-.console { --canvas: 250 246 240; --line: 235 227 218; background: rgb(var(--canvas)); }
-.console :is(h1, h2) { font-weight: 500; letter-spacing: -.02em; }
+/* The consoles have their own colours and type: app/workspaces.css. */
 .sheet {
   background: white;
   border-radius: 1.25rem;
@@ -113,3 +115,164 @@ dialog[open]::backdrop { animation: appear .18s ease; }
 }
 .table-flow :is(input, textarea)::placeholder { color: rgb(var(--muted)); }
 .table-flow :is(input, textarea) { scroll-margin-block: 6rem 11rem; }
+
+/* ---------- The guest menu one item at a time (components/diner/menu/Showcase.js) ---------- */
+/* The room: the café's colour lit from above, the colours of the photo in front glowing in the
+   middle, a little film grain, and dark edges that keep the white words on top readable. */
+.showcase {
+  background: radial-gradient(120% 72% at 50% 36%,
+    color-mix(in srgb, rgb(var(--brand)) 74%, white) 0%,
+    rgb(var(--brand)) 46%,
+    color-mix(in srgb, rgb(var(--brand)) 52%, black) 100%);
+}
+.showcase-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.showcase-backdrop::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / .3), transparent 24%),
+    radial-gradient(125% 85% at 50% 40%, transparent 50%, rgb(0 0 0 / .55) 100%);
+}
+/* A photo shrunk to 16 x 20 pixels and stretched over the room: a soft field of its colours. */
+.showcase-glow canvas {
+  position: absolute; left: -20%; top: 12%; width: 140%; height: 70%;
+  opacity: 0; transition: opacity 1s cubic-bezier(.3, .6, .3, 1);
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent);
+          mask-image: radial-gradient(closest-side, #000 25%, transparent);
+}
+.showcase-glow canvas[data-on][data-ready] { opacity: .9; }
+.showcase-light {
+  position: absolute; left: 50%; top: -6%; width: 130%; height: 80%; transform: translateX(-50%);
+  background: radial-gradient(42% 60% at 50% 0%, rgb(255 238 220 / .26), transparent 75%);
+}
+.showcase-grain {
+  position: absolute; inset: 0; opacity: .1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .8 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.showcase-tab { box-shadow: 0 16px 34px -18px rgb(0 0 0 / .7), inset 0 -1px 0 rgb(255 255 255 / .08); }
+.showcase-card { box-shadow: 0 28px 60px -28px rgb(0 0 0 / .65); }
+/* A short screen (a laptop window, a small phone): one line about the item and a tighter card,
+   so the photo keeps its size. */
+@media (max-height: 740px) {
+  .showcase .showcase-card { padding-top: 10px; padding-bottom: 12px; }
+  .showcase-card .showcase-desc { -webkit-line-clamp: 1; min-height: 1.5em; }
+}
+
+/* The category, large and faint behind the photos. */
+.showcase-title {
+  position: absolute; inset: 2px 0 auto; z-index: 0; margin: 0; pointer-events: none;
+  text-align: center; white-space: nowrap; text-transform: uppercase; line-height: 1;
+  font-family: var(--font-serif), var(--font-serif-more), Georgia, serif; font-weight: 600; letter-spacing: .03em;
+  font-size: clamp(40px, calc(min(100vw, 480px) * 1.45 / var(--len)), 118px);
+  color: rgb(255 255 255 / .06);
+  -webkit-text-stroke: 1px rgb(255 255 255 / .22);
+}
+.showcase-title span { display: inline-block; }
+
+/* The photo row: Showcase.js measures the room and sets --w and --h (the photo's size) and --spread
+   (how far out the ones beside it sit). It ends 42px above the card: the photo never touches it. */
+.showcase-stage { --h: 240px; --w: calc(var(--h) * .8); --spread: 0px; }
+.showcase-strip {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: flex-end;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  padding: 0 calc(50% - var(--w) / 2) 42px;
+}
+.showcase-slide { flex: none; display: flex; justify-content: center; width: var(--w); scroll-snap-align: center; }
+/* Until Showcase.js has measured: the first photo in the middle, the next one small beside it. */
+.showcase-slide + .showcase-slide { --d: 1; --a: 1; z-index: 6; }
+.showcase-slide:first-child { z-index: 10; }
+
+/* --d is how far a photo is from the middle in photo widths, --a the same without the sign. Away
+   from the middle a photo shrinks towards its top, slides out to the side, turns to face the middle,
+   dims and softens like something out of focus; past the next one it is gone. */
+.showcase-photo {
+  position: relative; display: block;
+  transform: perspective(900px) translateX(calc(var(--d, 0) * var(--spread))) rotateY(calc(var(--d, 0) * -22deg)) scale(calc(1 - min(var(--a, 0), 1) * .46));
+  transform-origin: 50% 0;
+  opacity: clamp(0, calc((1.45 - var(--a, 0)) * 2.2), 1);
+  filter: brightness(calc(1 - min(var(--a, 0), 1) * .25)) blur(calc(min(var(--a, 0), 1) * 1.2px));
+}
+/* Only the photos on screen or about to be get their own layer: a long menu stays light on cheap phones. */
+.showcase-slide[data-near] .showcase-photo { will-change: transform, opacity, filter; }
+.showcase-lift {
+  position: relative; display: block; overflow: hidden;
+  border-radius: 999px 999px 30px 30px;
+  box-shadow: 0 30px 60px -28px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .2);
+}
+.showcase-frame {
+  display: block; width: var(--w); height: var(--h); border-radius: inherit;
+  transition: width .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1);
+}
+/* Light on the glass: a soft shine from the top left and a little weight at the bottom. */
+.showcase-lift::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(150deg, rgb(255 255 255 / .24), transparent 40%), linear-gradient(to top, rgb(0 0 0 / .2), transparent 35%);
+}
+/* A streak of light that crosses the photo once when it arrives in the middle. */
+.showcase-lift::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 50%; z-index: 1; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / .4), transparent);
+  transform: skewX(-12deg); opacity: 0;
+}
+.showcase-ground {
+  position: absolute; left: 12%; right: 12%; bottom: -14px; height: 18px; z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .5), transparent);
+  opacity: calc(1 - min(var(--a, 0), 1));
+}
+/* With a mouse: small arrows in the bottom corners, level with the counter. */
+.showcase .showcase-arrow { position: absolute; z-index: 12; bottom: 3px; display: none; }
+.showcase .showcase-arrow:disabled { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .showcase .showcase-arrow { display: grid; } }
+
+/* 03 ──●── 10 under the photo. */
+.showcase-reel {
+  position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .14em; font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / .78);
+}
+.showcase-track { position: relative; width: 64px; height: 2px; border-radius: 2px; background: rgb(255 255 255 / .22); }
+.showcase-track > span {
+  position: absolute; top: 0; bottom: 0; width: var(--tw); border-radius: inherit; background: #fff;
+  left: calc((100% - var(--tw)) * var(--p));
+  transition: left .5s cubic-bezier(.2, .8, .2, 1);
+}
+
+/* The motion: an opening shot, the photo in the middle breathing, the card's words and figures
+   arriving one after another, a nudge that shows the row moves. None of it when the phone asks
+   for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .showcase-tab { animation: showcase-drop .95s cubic-bezier(.2, .9, .25, 1) both; }
+  .showcase-rise { animation: showcase-rise .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(.18s + var(--i, 0) * 45ms); }
+  .showcase-strip { animation: showcase-stage 1.15s .15s cubic-bezier(.2, .8, .2, 1) both; }
+  .showcase-card { animation: showcase-card .9s .3s cubic-bezier(.2, .8, .2, 1) both; }
+  .showcase-glow { animation: showcase-fade 1.6s ease both; }
+  .showcase-light { animation: showcase-breathe 9s ease-in-out infinite; }
+  .showcase-title span { animation: showcase-letter .9s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 35ms); }
+  .showcase-slide[data-centre] .showcase-lift { animation: showcase-float 6s ease-in-out infinite; }
+  .showcase-slide[data-centre] .showcase-ground { animation: showcase-shadow 6s ease-in-out infinite; }
+  .showcase-slide[data-centre] .showcase-lift::before { animation: showcase-sheen 1.5s .2s cubic-bezier(.3, .6, .3, 1) both; }
+  .showcase-strip[data-hint] .showcase-slide { animation: showcase-nudge 1.3s cubic-bezier(.45, 0, .2, 1); }
+  .showcase-in > * { animation: showcase-words .6s cubic-bezier(.2, .8, .2, 1) both; }
+  .showcase-in > :nth-child(2) { animation-delay: .06s; }
+  .showcase-in > :nth-child(3) { animation-delay: .12s; }
+  .showcase-digits > span { display: inline-block; animation: showcase-figure .55s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 45ms); }
+  .showcase-pop { animation: showcase-pop .35s cubic-bezier(.3, 1.6, .5, 1) both; }
+  .showcase-count { display: inline-block; animation: showcase-figure .3s ease both; }
+}
+@keyframes showcase-drop { from { transform: translateY(-105%); } }
+@keyframes showcase-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes showcase-stage { from { opacity: 0; transform: scale(.94) translateY(16px); } }
+@keyframes showcase-card { from { opacity: 0; transform: translateY(48px); } }
+@keyframes showcase-fade { from { opacity: 0; } }
+@keyframes showcase-breathe { 50% { opacity: .55; } }
+@keyframes showcase-letter { from { opacity: 0; transform: translateY(35%); filter: blur(8px); } }
+@keyframes showcase-float { 50% { transform: translateY(-7px); } }
+@keyframes showcase-shadow { 50% { transform: scaleX(.86); opacity: .7; } }
+@keyframes showcase-sheen { 0% { opacity: 0; transform: translateX(0) skewX(-12deg); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateX(420%) skewX(-12deg); } }
+@keyframes showcase-nudge { 35% { transform: translateX(-34px); } 70% { transform: translateX(5px); } }
+@keyframes showcase-words { from { opacity: 0; transform: translateY(8px); filter: blur(5px); } }
+@keyframes showcase-figure { from { opacity: 0; transform: translateY(60%); } }
+@keyframes showcase-pop { from { transform: scale(.85); } }
