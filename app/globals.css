@@ -24,6 +24,10 @@
   --muted: 129 87 95;          /* #81575F — ink at 69% on paper (5:1+ on paper, white and the tints) */
   --line: 233 224 213;         /* #E9E0D5 — ink 11% on paper */
 
+  /* The storefront's type, kept under a second name: the consoles use their own type
+     (app/workspaces.css) and give these back to the previews of a café's pages. */
+  --font-sans-base: var(--font-sans);
+  --font-serif-base: var(--font-serif);
 }
 
 * { -webkit-tap-highlight-color: transparent; }
@@ -43,9 +47,7 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-/* The consoles: quieter paper than the storefront, so white sheets and photos stand out. */
-.console { --canvas: 250 246 240; --line: 235 227 218; background: rgb(var(--canvas)); }
-.console :is(h1, h2) { font-weight: 500; letter-spacing: -.02em; }
+/* The consoles have their own colours and type: app/workspaces.css. */
 .sheet {
   background: white;
   border-radius: 1.25rem;

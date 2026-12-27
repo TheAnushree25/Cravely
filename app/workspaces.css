@@ -1,44 +1,97 @@
-.entry {
-  display:grid; grid-template-columns:1fr minmax(490px,48%); min-height:100svh; background:#fffcf6;
+/* ---------- Both consoles and their sign-in pages ----------
+   Chocolate on lavender paper, white cards and Poppins: one look for the café console and the
+   platform console. These colours replace the storefront's inside a console, a café's own
+   brand colours included, so every café's console looks and reads the same. */
+.console, .entry {
+  --brand: 113 67 51;          /* #714333 chocolate: main buttons, the open section, a choice */
+  --brand-dark: 84 48 36;      /* #543024 hover, and brown text on the tints (9:1 on white) */
+  --brand-tint: 247 236 233;   /* #F7ECE9 a chosen tile or option */
+  --accent: 251 231 228;       /* #FBE7E4 blush: small labels with brown text */
+  --accent-tint: 252 246 244;  /* #FCF6F4 quiet tiles */
+  --canvas: 246 245 250;       /* #F6F5FA lavender paper */
+  --ink: 28 27 34;             /* #1C1B22 */
+  --muted: 111 110 122;        /* #6F6E7A, 5:1 on white */
+  --line: 236 235 242;         /* #ECEBF2 */
+  --font-sans: var(--font-console);
+  --font-serif: var(--font-console);
+  font-family: var(--font-console), var(--font-sans-base), system-ui, sans-serif;
+  font-feature-settings: normal;
+  background: rgb(var(--canvas));
+  color: rgb(var(--ink));
 }
-.entry::before { content:""; background:linear-gradient(0deg,#2c0a1299,transparent 60%),url(/img/shoku-cafe-real.webp) center/cover; }
-.entry-panel { width:min(100%,506px); padding:54px 50px; margin:auto; animation:fade-up .35s ease-out; }
-.entry-panel input:not([type=radio]) { min-height:50px; font-size:16px; }
-.entry-panel button[type=submit] { min-height:50px; }
-.console { --canvas:249 247 243; --line:231 225 217; --ink:53 26 32; --muted:112 89 91; }
-.platform { --brand:118 22 49; --brand-dark:54 14 26; }
-.console aside { border-right:1px solid rgb(var(--line)); }
-.cafe-console aside { background:#fffdf9; }
-.console aside>div:first-child { padding:25px 20px; border-bottom:1px solid rgb(var(--line) / .2); }
-.console nav[aria-label=Console] { scrollbar-width:thin; scrollbar-color:#c6aaa680 transparent; padding:16px; }
-.console nav[aria-label=Console] p { font-size:11px; letter-spacing:.1em; text-transform:uppercase; margin:6px 0; }
-.console nav[aria-label=Console] a { min-height:43px; margin-block:2px; font-weight:500; }
-.cafe-console nav[aria-label=Console] [aria-current] { background:rgb(var(--brand-dark)); color:white; }
-.cafe-console nav[aria-label=Console] [aria-current] svg { color:#ffe5b3; }
-.platform nav[aria-label=Console] [aria-current] { background:#ffe6b9; color:#401420; }
-.console #page { animation:fade-up .23s ease-out; }
-.console .page-head { border-bottom:1px solid rgb(var(--line)); padding-bottom:24px; }
-.console .page-head h1 { font-size:clamp(29px,3vw,44px); letter-spacing:-.04em; }
-.console .sheet { border-radius:18px; box-shadow:0 1px 2px #33112008,0 8px 24px -16px #42181c22,0 0 0 1px #3c181814; }
+.console :is(h1, h2):not(.brand-look *), .entry :is(h1, h2) { font-weight: 600; letter-spacing: -.02em; }
+/* Big numbers keep their place in the order of a page: semibold, not the storefront's serif. */
+.console :is(.font-serif, .serif):not(.brand-look *) { font-weight: 600; letter-spacing: -.025em; }
+.console :is(input, select, textarea) { min-width: 0; }
+.console :is(input, textarea)::placeholder { color: rgb(var(--muted) / .8); }
+
+/* A preview of a café's own pages inside a console keeps the storefront's colours and type. */
+.console .brand-look {
+  --accent: 247 235 177; --accent-tint: 252 247 224;
+  --canvas: 253 250 236; --ink: 74 14 31; --muted: 129 87 95; --line: 233 224 213;
+  --font-sans: var(--font-sans-base); --font-serif: var(--font-serif-base);
+  font-feature-settings: "cv11", "ss01";
+}
+
+.console .sheet {
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px rgb(37 30 66 / .045), 0 1px 2px rgb(37 30 66 / .04), 0 14px 34px -20px rgb(37 30 66 / .2);
+}
+.shadow-soft { box-shadow: 0 0 0 1px rgb(37 30 66 / .045), 0 1px 2px rgb(37 30 66 / .04), 0 10px 26px -16px rgb(37 30 66 / .22); }
+
+/* The side rail: one tile for each part of the console, the open one filled with chocolate. */
+.console .rail { scrollbar-width: none; }
+.console .rail-item[aria-current] { box-shadow: 0 12px 22px -12px rgb(var(--brand) / .9); }
+.console .topbar { background: rgb(var(--canvas) / .88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.console .bell-dot { box-shadow: 0 0 0 2.5px white; }
+.console #page { animation: fade-up .23s ease-out; }
+
+/* The one dark card of a page: today's sales, the platform's income. */
 .metric-cover {
-  background:linear-gradient(105deg,#35101bf7,#481321e8 54%,#2e1015a6),url(/img/shoku-flatlay.webp) center 52%/cover;
-  color:#fffbf3;
-  --muted:240 222 211;
-  overflow-wrap:anywhere;
+  background: linear-gradient(100deg, #6b4031 0%, #6b4031f5 42%, #6b4031b8 70%, #6b403166), url(/img/shoku-flatlay.webp) right center/cover;
+  color: #fff;
+  --muted: 240 226 219;
+  --line: 255 255 255;
+  overflow-wrap: anywhere;
 }
-.platform .metric-cover { border-radius:22px; background-image:linear-gradient(100deg,#340e1cf5,#340e1cde 45%,#340e1c22),url(/img/shoku-cafe-real.webp); }
-.metric-cover > p:nth-child(2) { color:#ffe2ac; font-size:clamp(36px,5vw,68px); letter-spacing:-.05em; }
-.metric-cover a:focus-visible { outline-color:#ffdfa0; }
-.console .figure { min-height:100%; border-top:3px solid rgb(var(--brand-tint)); }
-.console .figure p:nth-child(2) { font-size:clamp(26px,2.35vw,37px); overflow-wrap:anywhere; }
-.console a:hover .figure { border-color:rgb(var(--brand)); }
-.console :is(input,select,textarea) { min-width:0; }
-@media(max-width:800px) {
-  .entry { grid-template-columns:100%; grid-template-rows:clamp(122px,24svh,220px) 1fr; }
-  .entry-panel { padding:32px 24px; margin-top:-24px; border-radius:24px 24px 0 0; background:#fffcf6; }
-  .console :is(input,select,textarea) { font-size:16px; }
+.metric-cover > p:nth-child(2) { color: #fff; font-size: clamp(38px, 5vw, 64px); }
+.metric-cover a:focus-visible { outline-color: #fff; }
+
+/* ---------- Sign-in ---------- */
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(480px, 44%); min-height: 100svh; }
+.entry::before {
+  content: ""; margin: 18px; border-radius: 28px;
+  background: linear-gradient(0deg, #2a160fcc, #2a160f1a 55%), url(/img/shoku-cafe-real.webp) center/cover;
 }
+.entry-panel {
+  width: min(calc(100% - 36px), 460px); padding: 44px 40px; margin: auto; border-radius: 28px; background: white;
+  box-shadow: 0 0 0 1px rgb(37 30 66 / .04), 0 30px 60px -36px rgb(37 30 66 / .35);
+  animation: fade-up .35s ease-out;
+}
+.entry-panel input:not([type=radio]) { min-height: 50px; font-size: 16px; }
+.entry-panel button[type=submit] { min-height: 50px; }
+
+@media (max-width: 800px) {
+  .entry { grid-template-columns: 100%; grid-template-rows: clamp(140px, 26svh, 230px) 1fr; }
+  .entry::before { margin: 0; border-radius: 0; }
+  .entry-panel { width: 100%; padding: 32px 24px; margin: -28px 0 0; border-radius: 28px 28px 0 0; box-shadow: none; }
+  .console :is(input, select, textarea) { font-size: 16px; }
+}
+
 @media print {
-  .console aside,.console #console-menu { display:none; }
-  .console #page { animation:none; }
+  .console :is(.rail, .topbar, #console-menu, .mobile-bar) { display: none !important; }
+  .console .console-pages { padding-left: 0 !important; }
+  .console #page { animation: none; }
 }
+
+.console .console-pages:has([data-wide]) .topbar-inner { max-width: none; }
+
+/* Buttons: chocolate with white words, medium weight like the rest of the type. */
+.console .table-primary, .entry .table-primary { background: rgb(var(--brand)); color: #fff; }
+@media (hover: hover) {
+  .console :is(button.table-primary:enabled, a.table-primary):hover, .entry button.table-primary:enabled:hover { background: rgb(var(--brand-dark)); }
+}
+.console .btn, .entry .btn { font-weight: 500; }
+
+/* Tabs that run past the edge fade out there, so it shows that there are more. */
+.console .tabs-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }

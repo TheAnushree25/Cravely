@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 // Checked for colour-blind readers in this order, so always take them from the front and
 // keep a series' colour when others are filtered away.
-export const SERIES = ["#B0284F", "#257DE0", "#C98500", "#0C8F63", "#6A4CE2"];
+export const SERIES = ["#7A4836", "#257DE0", "#C98500", "#0C8F63", "#6A4CE2"];
 const GRID = "rgb(var(--line))", MUTED = "rgb(var(--muted))";
 
 const plain = (n) => Number(n).toLocaleString("en-IN");

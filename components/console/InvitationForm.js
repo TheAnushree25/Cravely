@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PASSWORD_MIN, PASSWORD_PROBLEMS } from "@/modules/access/password";
+import { consoleFont } from "./font";
 import { buttonClass, inputClass } from "./plain";
 
 const PROBLEMS = { ...PASSWORD_PROBLEMS, match: "The two passwords aren't the same.", busy: "Too many tries. Please wait a few minutes.", failed: "Something went wrong on our side. Please try again." };
@@ -8,8 +9,8 @@ const PROBLEMS = { ...PASSWORD_PROBLEMS, match: "The two passwords aren't the sa
 // (or without) the page's scripts.
 export default function InvitationForm({ place, person, action, signIn, problem }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-canvas px-5 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-white p-6 shadow-card">
+    <main className={`console ${consoleFont.variable} grid min-h-dvh place-items-center px-5 py-10`}>
+      <div className="sheet w-full max-w-sm p-7">
         {person ? <>
           <p className="text-sm font-semibold text-muted">{place}</p>
           <h1 className="mt-1 text-xl font-bold">{person.joining ? `Welcome, ${person.name || "there"}` : "Choose a new password"}</h1>

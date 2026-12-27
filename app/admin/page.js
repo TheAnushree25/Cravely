@@ -46,7 +46,7 @@ function NeedsYou({ todo, branchId }) {
 }
 
 const Quiet = ({ label, children, note }) => (
-  <div className="px-4 first:pl-0 sm:px-8">
+  <div className="pr-8 sm:px-8 sm:first:pl-0">
     <dt className="text-[13px] text-muted">{label}</dt>
     <dd className="mt-1 text-lg font-semibold tabular-nums sm:text-xl">{children}</dd>
     {note && <dd className="text-[13px] text-muted">{note}</dd>}
@@ -63,7 +63,7 @@ function DayAtAGlance({ day, branchId }) {
           <h2 className="font-sans text-[15px] font-bold">{today ? "Sales today" : "Sales"}</h2>
           <p className="mt-4 font-serif text-[clamp(42px,12vw,76px)] font-medium leading-none tracking-tight tabular-nums">{formatPaise(sales.salesPaise)}</p>
           <p className="mt-4 text-[15px] text-muted">{dayText(sales, before, than)}</p>
-          <dl className="mt-8 flex flex-wrap gap-y-3 divide-x divide-line/60">
+          <dl className="mt-8 flex flex-wrap gap-y-4 sm:divide-x sm:divide-line/60">
             <Quiet label="Orders">{sales.orders.toLocaleString("en-IN")}</Quiet>
             <Quiet label="Average order">{averageText(sales.averagePaise)}</Quiet>
             {live && <Quiet label="Open orders" note={live.tables && `${live.tables.busy} of ${live.tables.all} tables in use`}><Link href={`/admin/orders${queryString({ branchId })}`} className="underline-offset-4 hover:underline">{live.orders}</Link></Quiet>}
